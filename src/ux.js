@@ -127,7 +127,7 @@ function uxSesion(dentro) {
 
 function uxIniciar() {
   const _pintarArchivos = pintarArchivos;
-  pintarArchivos = function () { _pintarArchivos(); pintarEstado1(); };
+  pintarArchivos = function () { _pintarArchivos(); pintarEstado1(); if (typeof htmlAuditoriaCarteras === 'function' && typeof Pn !== 'undefined') $('#auditoria-carteras').innerHTML = htmlAuditoriaCarteras(); };
   const _pintarLotes = pintarLotes;
   pintarLotes = function () { _pintarLotes(); if (U.paso === 1) pintarEstado1(); uxActualizar(); };
   $('#pasos').addEventListener('click', (e) => { const b = e.target.closest('.pbtn'); if (b && pasoPermitido(+b.dataset.p)) irA(+b.dataset.p); });
