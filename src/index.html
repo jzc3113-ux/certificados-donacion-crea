@@ -171,6 +171,46 @@ tr.elegido td { background:#F1F0FF; }
 table.resumen { margin:6px 0 12px; border:1px solid var(--borde); border-radius:12px; overflow:hidden; } table.resumen th { position:static; width:18%; background:var(--gris2); } table.resumen td { background:#fff; }
 #tabla-donantes td:nth-child(9) { min-width:200px; }
 #tabla-donantes td input:not([type=checkbox]), #tabla-donantes td select { min-width:150px; }
+.con-menu { max-width:1440px !important; display:grid; grid-template-columns:232px minmax(0,1fr); gap:24px; align-items:start; }
+#menu { position:sticky; top:16px; display:flex; flex-direction:column; gap:4px; background:#fff; border:1px solid var(--borde); border-radius:18px; padding:10px; }
+.mbtn { display:flex; align-items:center; gap:10px; background:none; color:var(--texto); font-weight:600; text-align:left; padding:10px 12px; border-radius:12px; font-size:15px; }
+.mbtn:hover:not(:disabled) { background:var(--azul2); color:var(--azul); }
+.mbtn.act { background:var(--azul); color:#fff; }
+.mi { width:22px; text-align:center; font-size:16px; }
+.contexto { display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; background:#fff; border:1px solid var(--borde); border-radius:16px; padding:10px 16px; margin-bottom:16px; font-size:14px; }
+.contexto label { font-weight:700; } .contexto select { font:inherit; font-weight:700; padding:6px 10px; border-radius:10px; border:1px solid #cfd3de; color:var(--azul); }
+.contexto .dato { color:var(--gris); } .contexto .dato b { color:var(--texto); }
+.h-mod { font-family:'Bebas Neue','Arial Narrow',Impact,sans-serif; font-weight:400; font-size:38px; color:var(--azul); letter-spacing:.6px; margin:0 0 4px; line-height:1.05; }
+.grid-kpi { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:14px 0; }
+.kpi { background:#fff; border:1px solid var(--borde); border-radius:16px; padding:14px 16px; text-align:left; color:var(--texto); font-weight:400; display:flex; flex-direction:column; gap:2px; }
+button.kpi:hover:not(:disabled) { border-color:var(--azul); background:#fff; }
+.kpi:disabled { background:#fff !important; color:var(--texto); cursor:default; border-style:dashed; }
+.kpi .v { font-size:30px; font-weight:800; line-height:1.15; color:var(--azul); font-variant-numeric:tabular-nums; }
+.kpi .v.nd { font-size:15px; font-weight:600; color:var(--gris); }
+.kpi .t { font-size:14px; font-weight:700; } .kpi .s { font-size:12.5px; color:var(--gris); }
+.kpi.principal { border-width:2px; }
+.barra-avance { height:10px; background:var(--gris2); border-radius:6px; overflow:hidden; margin-top:6px; } .barra-avance i { display:block; height:100%; background:var(--azul); }
+.grupo-t { font-size:13px; font-weight:800; letter-spacing:.6px; text-transform:uppercase; color:var(--gris); margin:22px 0 4px; }
+.grid-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(380px,1fr)); gap:14px; }
+.tarjeta h3 { font-size:16px; }
+.graf svg { width:100%; height:auto; display:block; } .graf .vacio { color:var(--gris); padding:24px 0; text-align:center; }
+.graf rect.clic { cursor:pointer; } .graf rect.clic:hover { opacity:.8; }
+.alerta { display:flex; gap:12px; align-items:flex-start; padding:12px 0; border-top:1px solid var(--borde); }
+.alerta:first-child { border-top:0; }
+.nivel { flex:none; font-size:11.5px; font-weight:800; padding:3px 8px; border-radius:6px; text-transform:uppercase; letter-spacing:.4px; }
+.nivel.critico { background:#b42318; color:#fff; } .nivel.advertencia { background:var(--amarillo); color:var(--negro); } .nivel.info { background:var(--azul2); color:var(--azul); }
+.filtros { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin:10px 0; }
+.etq { font-size:12px; font-weight:700; padding:3px 9px; border-radius:20px; white-space:nowrap; background:var(--gris2); color:var(--gris); }
+.etq.ok { background:var(--verde-p); color:var(--verde); } .etq.warn { background:var(--amarillo); color:var(--negro); } .etq.mal { background:var(--rosa); color:var(--rojo); }
+.capa { position:fixed; inset:0; background:rgba(10,12,30,.55); display:grid; place-items:center; z-index:9; }
+.ficha-caja { background:#fff; width:min(980px,95vw); max-height:92vh; overflow:auto; border-radius:18px; }
+.ficha-caja header { position:sticky; top:0; background:var(--azul); color:#fff; padding:12px 18px; display:flex; justify-content:space-between; align-items:center; z-index:2; }
+#ficha-cuerpo { padding:18px 22px; }
+.dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px 18px; margin:8px 0 16px; }
+.dl div span { display:block; font-size:12.5px; color:var(--gris); } .dl div b { font-weight:700; }
+.vacio-mod { text-align:center; color:var(--gris); padding:36px 12px; }
+.faq details { border-top:1px solid var(--borde); padding:10px 0; } .faq summary { cursor:pointer; font-weight:700; }
+@media (max-width:900px) { .con-menu { display:block; } #menu { position:static; flex-direction:row; overflow-x:auto; margin-bottom:12px; } .mbtn { white-space:nowrap; } .grid-2 { grid-template-columns:1fr; } .h-mod { font-size:30px; } }
 :focus-visible { outline:3px solid var(--lavanda); outline-offset:2px; }
 </style>
 </head>
@@ -193,6 +233,24 @@ table.resumen { margin:6px 0 12px; border:1px solid var(--borde); border-radius:
   <img class="ilus" src="__IMG_CREATIN__" alt="">
 </section>
 
+<nav id="menu" aria-label="Menú principal" hidden>
+  <button class="mbtn" data-mod="panel"><span class="mi" aria-hidden="true">▦</span>Panel de control</button>
+  <button class="mbtn" data-mod="emision"><span class="mi" aria-hidden="true">✚</span>Emitir certificados</button>
+  <button class="mbtn" data-mod="envios"><span class="mi" aria-hidden="true">✉</span>Centro de envíos</button>
+  <button class="mbtn" data-mod="historico"><span class="mi" aria-hidden="true">☰</span>Histórico</button>
+  <button class="mbtn" data-mod="donantes"><span class="mi" aria-hidden="true">☺</span>Donantes</button>
+  <button class="mbtn" data-mod="carteras"><span class="mi" aria-hidden="true">◎</span>Carteras</button>
+  <button class="mbtn" data-mod="fuentes"><span class="mi" aria-hidden="true">⇪</span>Fuentes de datos</button>
+  <button class="mbtn" data-mod="ayuda"><span class="mi" aria-hidden="true">?</span>Ayuda</button>
+</nav>
+<div id="contenido">
+<div id="contexto" class="contexto" hidden></div>
+<section class="modulo" id="mod-panel" hidden></section>
+<section class="modulo" id="mod-historico" hidden></section>
+<section class="modulo" id="mod-donantes" hidden></section>
+<section class="modulo" id="mod-carteras" hidden></section>
+<section class="modulo" id="mod-ayuda" hidden></section>
+<div class="modulo" id="mod-emision">
 <nav id="pasos" hidden>
   <button class="pbtn" data-p="1"><span class="n">1</span><span><b>Revisar archivos</b><small>¿Está todo?</small></span></button>
   <button class="pbtn" data-p="2"><span class="n">2</span><span><b>Revisar donantes</b><small>Corrige y mira ejemplos</small></span></button>
@@ -348,6 +406,7 @@ table.resumen { margin:6px 0 12px; border:1px solid var(--borde); border-radius:
   <div class="acciones"><button class="link" data-ir="3">← Atrás</button></div>
 </section>
 
+</div>
 <section class="paso" id="config-ti" hidden>
   <h2 style="font-size:19px">Configuración (solo TI)</h2>
   <p class="sub small">Esta sección solo aparece al abrir la app con <b>#ti</b> al final de la dirección.</p>
@@ -366,9 +425,11 @@ table.resumen { margin:6px 0 12px; border:1px solid var(--borde); border-radius:
   <p class="muted small">Crea la carpeta con sus subcarpetas (01_REPORTES … 06_MANUAL) y sube las plantillas cargadas en este navegador. No borra ni reemplaza nada.</p>
   <p id="enlace-carpeta"></p>
 </section>
+</div>
 </main>
 <p class="pie-ayuda">¿Dudas o algo no funciona? Escribe a <b>jcabrera@creamas.org</b> · Crea+ · uso interno · contiene pdf-lib (MIT) y JSZip (MIT)</p>
 <div id="avisos"></div>
+<div id="ficha" class="capa" hidden role="dialog" aria-modal="true" aria-labelledby="ficha-titulo"><div class="ficha-caja"><header><b id="ficha-titulo">Ficha del donante</b><button class="sec" id="cerrar-ficha">Cerrar</button></header><div id="ficha-cuerpo"></div></div></div>
 <div id="modal" hidden><div class="modal-caja"><header><b>Certificado de ejemplo</b><span><a class="sec" id="descargar-muestra" style="margin-right:8px">Descargar PDF</a><button class="sec" id="cerrar-modal">Cerrar</button></span></header><iframe id="visor" title="Vista previa del certificado"></iframe><div id="visor-alt" hidden style="padding:32px;text-align:center"><p>Este navegador no puede mostrar el PDF dentro de la página.</p><p>Pulsa <b>Descargar PDF</b> (arriba) y ábrelo para revisarlo. En una computadora con Edge o Chrome se ve aquí mismo.</p></div></div></div>
 <script>/*__PDFLIB__*/</script>
 <script>/*__JSZIP__*/</script>
@@ -376,5 +437,6 @@ table.resumen { margin:6px 0 12px; border:1px solid var(--borde); border-radius:
 <script>/*__APP__*/</script>
 <script>/*__M365__*/</script>
 <script>/*__UX__*/</script>
+<script>/*__PANEL__*/</script>
 </body>
 </html>

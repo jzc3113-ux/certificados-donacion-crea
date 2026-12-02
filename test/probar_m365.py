@@ -34,6 +34,20 @@ def excel_oficial(ultimo):
 
 
 fs['OFICIAL'] = excel_oficial(290)
+
+
+def cartera_xlsx(dnis):
+    import io
+    import openpyxl
+    wb = openpyxl.Workbook(); ws = wb.active
+    ws.append(['DNI', 'NOMBRE', 'MONTO_PRELIMINAR'])
+    for d in dnis:
+        ws.append([d, 'Persona ficticia', 999])
+    b = io.BytesIO(); wb.save(b); return b.getvalue()
+
+
+fs[f'{RAIZ}/07_CARTERAS_OPERATIVAS/01_VIGENTE/CARTERA_FICTICIA_V2.xlsx'] = cartera_xlsx(['11111111', '44444444'])
+fs[f'{RAIZ}/07_CARTERAS_OPERATIVAS/02_HISTORICO/LOTE_FICTICIO_v1.csv'] = 'DNI;NOMBRE\r\n44444444;X\r\n66666666;Y\r\n'.encode('utf-8')
 correos = []    # sendMail
 fallar = set()  # direcciones que fallan una vez
 carpetas = set()
@@ -149,6 +163,23 @@ with sync_playwright() as p:
     pg.on('dialog', lambda d: d.accept())
     pg.goto('file://' + os.path.join(BASE, 'index.html'))
     pg.wait_for_selector('#btn-salir')
+    pg.wait_for_function("!M.leyendo && M.leido", timeout=90000)
+    check(pg.is_visible('#mod-panel') and not pg.is_visible('#paso1'), 'al entrar se ve el panel de control, no el asistente')
+    kpi = lambda t: pg.evaluate(f"[...document.querySelectorAll('.kpi')].find(k => k.querySelector('.t').textContent === {t!r}).querySelector('.v').textContent")
+    check(kpi('Donantes identificados') == '7' and kpi('Pendientes de emisión') == '7' and kpi('Certificados emitidos') == '0', f"KPI iniciales: 7 identificados, 7 pendientes, 0 emitidos ({kpi('Donantes identificados')}, {kpi('Pendientes de emisión')}, {kpi('Certificados emitidos')})")
+    check(kpi('Solicitudes pendientes') == 'Sin información disponible', 'sin formularios: "Sin información disponible", no cero')
+    check(len(pg.evaluate('Pn.carteras')) == 2 and pg.evaluate('Pn.carteras.map(c => c.nuevos)') == [2, 1], f"carteras: vigente primero, sin duplicar ({pg.evaluate('Pn.carteras.map(c => [c.nombre, c.nuevos])')})")
+    check(pg.locator('.alerta').count() > 0, f"panel con alertas ({pg.locator('.alerta').count()})")
+    pg.select_option('#f-plat', 'AFRUS')
+    check(kpi('Donantes identificados') == pg.evaluate("String(S.donantes.filter(d => d.pagos.some(p => p.plataforma === 'AFRUS')).length)"), 'filtro de plataforma recalcula los indicadores')
+    pg.select_option('#f-plat', '')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'm365_panel.png'), full_page=True)
+    pg.click('.kpi:has-text("Pendientes de emisión")')
+    check(pg.is_visible('#mod-donantes') and pg.input_value('#d-estado') == 'LISTO', 'pulsar un KPI abre la lista filtrada')
+    pg.click('[data-ficha="11111111"]'); pg.wait_for_selector('#ficha', state='visible')
+    check('Aportes válidos por ejercicio' in pg.inner_text('#ficha') and 'CARTERA_FICTICIA_V2' in pg.inner_text('#ficha'), 'ficha del donante con aportes y segmentos')
+    pg.click('#cerrar-ficha')
+    pg.click('[data-mod="fuentes"]')
     check('Operadora de Prueba' in pg.inner_text('#sesion'), 'sesión mostrada')
     # Preparar carpeta: crea la estructura, sube la plantilla cargada y es repetible sin duplicar
     pg.evaluate("S.plantillas.empresas = new Uint8Array([37,80,68,70])")
@@ -163,18 +194,18 @@ with sync_playwright() as p:
     fs[viejo + '/manifiesto_envio.csv'] = ('\ufeffnumero_certificado;tipo;documento;nombre;correo;periodo_desde;periodo_hasta;cantidad_pagos;monto_total;moneda;archivo;fecha_emision;plataformas\r\n'
                                           '002-000021,9001;PERSONA;55555555;Ficticio;x@ficticio.pe;2026-01-01;2026-12-31;1;10.00;PEN;a.pdf;2026-11-23;Niubiz').encode('utf-8')
     fs[viejo + '/certificados/a.pdf'] = b'%PDF-1.4 ficticio'
-    pg.click('#btn-sp')
+    pg.click('[data-mod="fuentes"]'); pg.click('#btn-sp')
     pg.wait_for_function("document.querySelectorAll('#tabla-archivos tbody tr').length >= 5 && !M.leyendo", timeout=60000)
     pg.wait_for_function("M.lotes.length === 1", timeout=30000)
     check(pg.input_value('#p-numero') == '9002', f"riesgo reproducido: un lote ficticio ,9001 haría proponer el ,9002 ({pg.input_value('#p-numero')})")
     check(pg.evaluate('!!S.plantillas.personas'), 'plantilla leída desde SharePoint')
-    pg.evaluate('irA(4)')
+    pg.click('[data-mod="envios"]')
     pg.click('.marcar-prueba')
     pg.wait_for_timeout(2500); pg.wait_for_selector('#btn-salir')
     pg.wait_for_function("document.querySelectorAll('#tabla-archivos tbody tr').length >= 5 && !M.leyendo && M.lotes.length === 1", timeout=60000)
     check(f'{viejo}/PRUEBA.txt' in fs and not any(k.startswith(viejo) and k.endswith('.csv') and fs[k] is None for k in fs), 'marcar como prueba sube PRUEBA.txt y no borra nada')
     check(pg.evaluate('M.lotes[0].prueba') and pg.input_value('#p-numero') == '291', f"tras marcarlo como prueba: no cuenta para la numeración ({pg.input_value('#p-numero')})")
-    pg.click('#btn-revisar')
+    pg.click('[data-mod="fuentes"]'); pg.click('#btn-revisar')
     check(pg.evaluate('S.donantes.filter(d => d.sel).length') == 0, 'nadie seleccionado por defecto')
     check(pg.evaluate("S.donantes.find(d => d.doc === '55555555').estado") == 'LISTO', 'el donante del lote de prueba no queda bloqueado')
     i = pg.evaluate("S.donantes.findIndex(d => d.doc === '77777777')")
@@ -267,7 +298,29 @@ with sync_playwright() as p:
     # 4) nueva sesión: los mismos donantes quedan bloqueados y el número sigue
     pg.reload(); pg.wait_for_selector('#btn-salir')
     pg.wait_for_function("document.querySelectorAll('#tabla-archivos tbody tr').length >= 5", timeout=60000)
-    pg.click('#btn-revisar')
+    pg.wait_for_function("!M.leyendo && M.leido", timeout=90000)
+    kpi = lambda t: pg.evaluate(f"[...document.querySelectorAll('.kpi')].find(k => k.querySelector('.t').textContent === {t!r}).querySelector('.v').textContent")
+    check(pg.is_visible('#mod-panel') and kpi('Certificados emitidos') == '7' and kpi('Certificados enviados') == '6' and kpi('Emitidos sin correo') == '1' and kpi('Avance de emisión') == '100%' and kpi('Pendientes de emisión') == '0',
+          f"KPI finales: 7 emitidos, 6 enviados, 1 sin correo, 100% ({kpi('Certificados emitidos')}, {kpi('Certificados enviados')}, {kpi('Emitidos sin correo')}, {kpi('Avance de emisión')})")
+    check(pg.evaluate("Number(document.querySelector('#mod-panel').innerText.includes('Prueba'))") == 1, 'actividad reciente muestra también el lote de prueba, rotulado')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'm365_panel_final.png'), full_page=True)
+    pg.click('.kpi:has-text("Emitidos sin correo")')
+    check(pg.is_visible('#mod-historico') and pg.locator('#mod-historico tbody tr').count() == 1 and '33333333' in pg.inner_text('#mod-historico tbody'), 'histórico filtrado: el certificado sin correo')
+    pg.select_option('#h-estado', ''); pg.select_option('#h-anio', '')
+    check(pg.locator('#mod-historico tbody tr').count() == 8, f"histórico completo: 7 oficiales + 1 de prueba ({pg.locator('#mod-historico tbody tr').count()})")
+    with pg.expect_download() as dl:
+        pg.click('#mod-historico [data-pdf] >> nth=0')
+    check(dl.value.suggested_filename.endswith('.pdf'), 'descarga del PDF original desde el histórico')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'm365_historico.png'), full_page=True)
+    pg.click('[data-mod="carteras"]')
+    check('Seleccionar sus' in pg.inner_text('#mod-carteras'), 'módulo de carteras con sus personas y acción de selección')
+    pg.click('[data-mod="ayuda"]'); check('Preguntas frecuentes' in pg.inner_text('#mod-ayuda'), 'módulo de ayuda')
+    pg.set_viewport_size({'width': 390, 'height': 844}); pg.click('[data-mod="panel"]')
+    ancho = pg.evaluate('document.documentElement.scrollWidth')
+    check(ancho <= 400, f'celular (390 px): sin desborde horizontal de la página ({ancho})')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'm365_movil.png'), full_page=False)
+    pg.set_viewport_size({'width': 1366, 'height': 768})
+    pg.click('[data-mod="fuentes"]'); pg.click('#btn-revisar')
     check(pg.evaluate("S.donantes.filter(d => d.estado === 'LISTO').length") == 0, 'nueva sesión: nadie queda para reemitir en 2026')
     check(pg.input_value('#p-numero') == '299', f"nueva sesión: siguiente número 299 ({pg.input_value('#p-numero')})")
     pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'pantalla_m365.png'), full_page=True)
