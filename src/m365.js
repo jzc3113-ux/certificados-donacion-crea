@@ -320,10 +320,13 @@ async function prepararCarpeta() {
 async function actualizarDesdeSharePoint() {
   if (M.leyendo) return;
   M.leyendo = true;
+  $('#cargando').textContent = '⏳ Leyendo la carpeta… Los reportes de Niubiz son grandes: puede tardar uno o dos minutos.';
   $('#cargando').hidden = false;
   $('#estado-general').innerHTML = '';
   try {
     await sitio();
+    // Las carteras se leen primero y por separado: un problema con un reporte no debe impedir su importación.
+    if (typeof leerCarteras === 'function') { try { await leerCarteras(); } catch (e) { Pn.importacion = { estado: 'error', mensaje: 'No se pudieron leer las carteras: ' + e.message, archivos: [] }; } }
     const grupos = [RUTAS.reportes, RUTAS.base, RUTAS.control, RUTAS.herramienta];
     let n = 0;
     for (const g of grupos) {
@@ -332,10 +335,16 @@ async function actualizarDesdeSharePoint() {
         if (g === RUTAS.herramienta && !/^plantilla_(personas|empresas)\.pdf$/i.test(it.name)) continue;
         if (!/\.(csv|xlsx|xlsm|pdf)$/i.test(it.name)) continue;
         if (S.archivos.some((a) => a.ruta === it.rel)) continue;
-        const bytes = await descargar(it);
-        if (/\.pdf$/i.test(it.name)) { await cargarPlantilla(comoArchivo(it.name, bytes), /empresa/i.test(it.name) ? 'empresas' : 'personas'); continue; }
-        const info = await cargarArchivo(comoArchivo(it.name, bytes));
-        info.ruta = it.rel;
+        $('#cargando').textContent = `⏳ Leyendo ${it.rel} (${n + 1})…`;
+        try {
+          const bytes = await descargar(it);
+          if (/\.pdf$/i.test(it.name)) { await cargarPlantilla(comoArchivo(it.name, bytes), /empresa/i.test(it.name) ? 'empresas' : 'personas'); continue; }
+          const info = await cargarArchivo(comoArchivo(it.name, bytes));
+          info.ruta = it.rel;
+        } catch (e) {
+          // Un archivo con problemas no detiene la lectura de los demás: queda listado con su error.
+          S.archivos.push({ nombre: it.name, ruta: it.rel, tipo: 'DESCONOCIDO', tipoTexto: 'Error al leer', filas: 0, exitosos: 0, mensaje: e.message });
+        }
         n++;
       }
     }
@@ -343,7 +352,6 @@ async function actualizarDesdeSharePoint() {
     await abrirRegistro();
     try { await leerEmitidos(); } catch (e) { M.emitidosNums = null; }
     try { S.oficial = await leerExcelOficial(); } catch (e) { S.oficial = { error: e.message }; }
-    if (typeof leerCarteras === 'function') { try { await leerCarteras(); } catch (e) { aviso('No se pudieron leer las carteras: ' + e.message, 'warn'); } }
     if (typeof Pn !== 'undefined') Pn.actualizado = new Date();
     M.leido = true;
   } catch (e) {

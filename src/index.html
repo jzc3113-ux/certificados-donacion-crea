@@ -211,6 +211,13 @@ button.kpi:hover:not(:disabled) { border-color:var(--azul); background:#fff; }
 .vacio-mod { text-align:center; color:var(--gris); padding:36px 12px; }
 .faq details { border-top:1px solid var(--borde); padding:10px 0; } .faq summary { cursor:pointer; font-weight:700; }
 @media (max-width:900px) { .con-menu { display:block; } #menu { position:static; flex-direction:row; overflow-x:auto; margin-bottom:12px; } .mbtn { white-space:nowrap; } .grid-2 { grid-template-columns:1fr; } .h-mod { font-size:30px; } }
+.grid-seg { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; margin:12px 0; }
+.seg { background:#fff; border:1px solid var(--borde); border-radius:16px; padding:16px 18px; }
+.seg h3 { margin:0; color:var(--azul); } .seg p { margin:2px 0 10px; }
+.seg-m { display:grid; grid-template-columns:1fr; gap:2px; font-size:13.5px; }
+.seg-m b { white-space:nowrap; }
+.seg-m div { display:flex; justify-content:space-between; gap:8px; border-bottom:1px dashed var(--borde); padding:3px 0; }
+.seg-m span { color:var(--gris); } .seg-m b { font-variant-numeric:tabular-nums; } .seg-m b.fuerte { color:var(--azul); font-size:15px; }
 :focus-visible { outline:3px solid var(--lavanda); outline-offset:2px; }
 </style>
 </head>
@@ -264,6 +271,7 @@ button.kpi:hover:not(:disabled) { border-color:var(--azul); background:#fff; }
   <p id="cargando" class="caja info" hidden>⏳ Leyendo la carpeta… Los reportes de Niubiz son grandes: puede tardar uno o dos minutos.</p>
   <div id="cobertura"></div>
   <ul class="lista-estado" id="estado-general"></ul>
+  <details class="mas" id="det-carteras"><summary>Carteras operativas (07_CARTERAS_OPERATIVAS)</summary><div id="auditoria-carteras"></div></details>
   <details class="mas" id="det-archivos"><summary>Ver los archivos leídos</summary>
     <div class="tabla-scroll" style="max-height:280px">
       <table id="tabla-archivos"><thead><tr><th>Archivo</th><th>Qué es</th><th class="num">Filas</th><th class="num">Pagos exitosos</th><th>Nota</th></tr></thead><tbody></tbody></table>
@@ -437,6 +445,7 @@ button.kpi:hover:not(:disabled) { border-color:var(--azul); background:#fff; }
 <script>/*__APP__*/</script>
 <script>/*__M365__*/</script>
 <script>/*__UX__*/</script>
+<script>/*__CARTERAS__*/</script>
 <script>/*__PANEL__*/</script>
 </body>
 </html>

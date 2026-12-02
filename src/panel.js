@@ -2,7 +2,7 @@
    Todo se calcula con los datos ya leídos de SharePoint (reportes, lotes, registro y Excel oficial).
    Si un dato no existe, se muestra "Sin información disponible": nunca se inventa ni se pone cero. */
 'use strict';
-const Pn = { mod: null, plataforma: '', segmento: '', actualizado: null, carteras: [], hist: { anio: '', estado: '', q: '', pag: 0 }, don: { estado: '', q: '', pag: 0 }, clave: '' };
+const Pn = { mod: null, plataforma: '', segmento: '', actualizado: null, carteras: [], segmentos: [], importacion: null, segVer: '', hist: { anio: '', estado: '', q: '', pag: 0 }, don: { estado: '', q: '', pag: 0 }, clave: '' };
 const ND = 'Sin información disponible';
 const fmt = (n) => Number(n).toLocaleString('es-PE');
 const PLAT = [['Niubiz', 'Niubiz'], ['AFRUS', 'AFRUS'], ['MC Procesos', 'MC / Izipay']];
@@ -54,7 +54,7 @@ function corteDe(anio, plataforma) {
   for (const p of S.pagos.values()) if (p.ok && p.f && p.f.y === anio && (!plataforma || p.plataforma === plataforma)) max = Math.max(max, fkey(p.f));
   return max ? { y: Math.floor(max / 10000), m: Math.floor(max / 100) % 100, d: max % 100 } : null;
 }
-function cartera(nombre) { return Pn.carteras.find((c) => c.nombre === nombre) || null; }
+function cartera(id) { return (Pn.segmentos || []).find((c) => c.id === id) || null; }
 function universo() {
   const c = Pn.segmento ? cartera(Pn.segmento) : null;
   return S.donantes.filter((d) => (!Pn.plataforma || d.pagos.some((p) => p.plataforma === Pn.plataforma)) && (!c || c.docs.has(d.doc)));
@@ -107,8 +107,8 @@ const DICC = {
   errores: ['Envíos con error', 'Certificados cuyo último intento de envío falló (o quedó en duda).', 'Registro de 03_CONTROL'],
   sincorreo: ['Emitidos sin correo', 'Certificados emitidos que no se pueden enviar porque la persona no tiene un correo válido.', 'Manifiestos'],
   sindni: ['Pagos sin DNI', 'Pagos válidos del ejercicio que no se pudieron asignar a ninguna persona (no entran a ningún certificado).', 'Reportes'],
-  desafiliados: ['Desafiliados con aportes', 'Requiere una cartera de desafiliados en 07_CARTERAS_OPERATIVAS.', 'Carteras'],
-  solicitudes: ['Solicitudes pendientes', 'Requiere formularios de solicitud en 08_SOLICITUDES_CERTIFICADOS.', 'Formularios'],
+  desafiliados: ['Desafiliados con aportes', 'Personas del segmento "Desafiliados Niubiz" de la cartera vigente que tienen pagos válidos en el ejercicio. La cartera no confirma la desafiliación por sí sola.', 'Cartera vigente + reportes'],
+  solicitudes: ['Solicitudes registradas', 'Personas únicas en el segmento "Solicitudes por correo" de la cartera vigente. Que exista una solicitud no prueba que se haya atendido.', 'Cartera vigente'],
 };
 function indicadores() {
   const E = anioEj(); const U = universo(); const docsU = new Set(U.map((d) => d.doc));
@@ -121,7 +121,7 @@ function indicadores() {
   const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
   const sinDoc = S.sinDoc.filter((p) => !Pn.plataforma || p.plataforma === Pn.plataforma);
   const hay = S.pagos.size > 0;
-  const desaf = Pn.carteras.find((c) => /desafil/i.test(c.nombre));
+  const desaf = cartera('desafiliados'); const solic = cartera('solicitudes');
   return {
     E, U, certs, hay,
     identificados: hay ? U.length : null, elegibles: hay ? eleg.length : null, observados: hay ? obs.length : null,
@@ -131,7 +131,7 @@ function indicadores() {
     enviados: certs.filter((c) => c.envio === 'enviado').length, pendEnvio: certs.filter((c) => c.envio === 'pendiente').length,
     errores: certs.filter((c) => c.envio === 'error' || c.envio === 'duda').length, sincorreo: certs.filter((c) => c.envio === 'sincorreo').length,
     sindni: hay ? sinDoc.length : null, sindniMonto: sum(sinDoc, (p) => p.monto),
-    desafiliados: desaf ? U.filter((d) => desaf.docs.has(d.doc)).length : null, solicitudes: null,
+    desafiliados: desaf && hay ? U.filter((d) => desaf.docs.has(d.doc)).length : null, solicitudes: solic ? solic.docs.size : null,
   };
 }
 
@@ -204,13 +204,13 @@ function pintarPanel() {
   const estados = [['enviado', '#2f6b12'], ['pendiente', '#0C00C0'], ['sincorreo', '#c99a00'], ['error', '#b42318'], ['duda', '#a3155f']].map(([e, c]) => ({ k: ENVIO_TXT[e][0], id: e, v: certs.filter((x) => x.envio === e).length, c }));
   const A = alertas(I);
   const lotes = (M.lotes || []).slice().sort((a, b) => b.nombre.localeCompare(a.nombre)).slice(0, 6);
-  const segOpts = Pn.carteras.map((c) => `<option ${Pn.segmento === c.nombre ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('');
+  const segOpts = (Pn.segmentos || []).map((c) => `<option value="${esc(c.id)}" ${Pn.segmento === c.id ? 'selected' : ''}>${esc(c.nombre)} (${fmt(c.docs.size)})</option>`).join('');
   $('#mod-panel').innerHTML = `
   <h2 class="h-mod">Panel de control</h2>
   <p class="sub">Estado de los certificados del ejercicio <b>${I.E}</b>. Pulsa una tarjeta, un gráfico o una alerta para ver el detalle.</p>
   <div class="filtros">
     <div class="campo"><label for="f-plat">Plataforma</label><select id="f-plat"><option value="">Todas</option>${PLAT.map(([k, n]) => `<option value="${k}" ${Pn.plataforma === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-    <div class="campo"><label for="f-seg">Segmento</label><select id="f-seg" ${Pn.carteras.length ? '' : 'disabled'}><option value="">${Pn.carteras.length ? 'Todos los donantes' : 'Sin carteras importadas'}</option>${segOpts}</select></div>
+    <div class="campo"><label for="f-seg">Segmento</label><select id="f-seg" ${(Pn.segmentos || []).length ? '' : 'disabled'}><option value="">${(Pn.segmentos || []).length ? 'Todos los donantes' : 'Sin carteras importadas'}</option>${segOpts}</select></div>
     <button class="sec" id="exp-panel" ${I.hay ? '' : 'disabled'}>Exportar a CSV</button>
   </div>
   <div class="grid-kpi">
@@ -234,8 +234,8 @@ function pintarPanel() {
   </div>
   <div class="grupo-t">Carteras y solicitudes</div>
   <div class="grid-kpi">
-    ${kpi('desafiliados', I.desafiliados === null ? null : fmt(I.desafiliados), '', 'data-ir-mod="carteras"')}
-    ${kpi('solicitudes', null, '', '')}
+    ${kpi('desafiliados', I.desafiliados === null ? null : fmt(I.desafiliados), cartera('desafiliados') ? `de ${fmt(cartera('desafiliados').docs.size)} en la cartera` : '', 'data-ir-mod="carteras" data-seg="desafiliados"')}
+    ${kpi('solicitudes', I.solicitudes === null ? null : fmt(I.solicitudes), 'de la cartera vigente', 'data-ir-mod="carteras" data-seg="solicitudes"')}
   </div>
   <div class="grid-2">
     <div class="tarjeta graf"><h3>Aportes válidos por mes de donación</h3>${barras(aportesMes.map((v, i) => ({ k: MCORTO[i], v: Math.round(v) })), { fmtV: (v) => 'S/ ' + fmt(v) })}</div>
@@ -319,7 +319,7 @@ function abrirFicha(doc) {
   const base = S.base.get(doc);
   const nombre = (d && d.nombre) || (certs[0] && certs[0].f.nombre) || (base && [...base.nombres][0]) || '—';
   const correos = d ? d.correos : base ? [...base.correos] : [];
-  const segs = Pn.carteras.filter((c) => c.docs.has(doc)).map((c) => c.nombre);
+  const segs = (Pn.segmentos || []).filter((c) => c.docs.has(doc)).map((c) => { const r = c.regs.get(doc); return c.nombre + (r && r.detalle ? ` (${r.detalle})` : ''); });
   $('#ficha-titulo').textContent = `Ficha · ${nombre}`;
   $('#ficha-cuerpo').innerHTML = `
     <div class="dl"><div><span>Nombre</span><b>${esc(nombre)}</b></div><div><span>DNI / RUC</span><b>${esc(doc)}</b></div>
@@ -338,44 +338,6 @@ function abrirFicha(doc) {
     <div class="acciones">${d && d.estado === 'LISTO' ? `<button id="ficha-emitir" data-doc="${esc(doc)}">Emitir su certificado ${anioEj()}</button>` : d && d.estado === 'EMITIDO' ? `<span class="muted">Ya tiene su certificado ${anioEj()} (${esc(d.emitido)}).</span>` : ''}</div>`;
   $('#ficha').hidden = false;
   $('#cerrar-ficha').focus();
-}
-
-/* ------------------------------------------------------------ carteras (segmentos de selección; nunca definen montos) */
-async function leerCarteras() {
-  Pn.carteras = [];
-  let items = [];
-  try { items = await listarTodo('07_CARTERAS_OPERATIVAS'); } catch (e) { return; }
-  items.sort((a, b) => (/01_VIGENTE/i.test(b.rel) ? 1 : 0) - (/01_VIGENTE/i.test(a.rel) ? 1 : 0));
-  const vistos = new Set();
-  for (const it of items) {
-    if (!/\.(csv|xlsx)$/i.test(it.name) || /^~\$/.test(it.name)) continue;
-    const bytes = await descargar(it);
-    const filas = [];
-    if (/\.xlsx$/i.test(it.name)) { for (const h of await leerXLSX(bytes)) filas.push(...h.filas); }
-    else recorrerCSV(await decodificar(bytes), (r) => filas.push(r));
-    const ic = filas.slice(0, 25).findIndex((r) => r.some((c) => /^(dni|dni\/ruc|documento|nro\.? ?documento|numero de documento|doc|dni_ruc|identificacion)$/.test(sinTildes(c))));
-    if (ic < 0) continue;
-    const col = filas[ic].findIndex((c) => /^(dni|dni\/ruc|documento|nro\.? ?documento|numero de documento|doc|dni_ruc|identificacion)$/.test(sinTildes(c)));
-    const docs = new Set(); for (const r of filas.slice(ic + 1)) { const d = normDoc(r[col]); if (d.length >= 8) docs.add(d); }
-    const vigente = /01_VIGENTE/i.test(it.rel);
-    const nuevos = [...docs].filter((d) => !vistos.has(d)).length;
-    docs.forEach((d) => vistos.add(d));
-    Pn.carteras.push({ nombre: it.name.replace(/\.(csv|xlsx)$/i, ''), archivo: it.name, vigente, docs, nuevos });
-  }
-}
-function pintarCarteras() {
-  const E = anioEj();
-  const fila = (c) => {
-    const ds = S.donantes.filter((d) => c.docs.has(d.doc)); const el = ds.filter((d) => d.estado === 'LISTO');
-    return `<tr><td><b>${esc(c.nombre)}</b><br><span class="small muted">${esc(c.archivo)}</span></td><td>${c.vigente ? '<span class="etq ok">Vigente</span>' : '<span class="etq">Histórica</span>'}</td>
-      <td class="num">${fmt(c.docs.size)}</td><td class="num">${fmt(c.nuevos)}</td><td class="num">${fmt(ds.length)}</td><td class="num">${fmt(el.length)}</td><td class="num">${fmt(ds.filter((d) => d.estado === 'EMITIDO').length)}</td>
-      <td><button class="sec" data-usar-cartera="${esc(c.nombre)}" ${el.length ? '' : 'disabled'}>Seleccionar sus ${fmt(el.length)} elegibles</button></td></tr>`;
-  };
-  $('#mod-carteras').innerHTML = `<h2 class="h-mod">Carteras operativas</h2>
-  <p class="sub">Listas de donantes (por ejemplo, desafiliados o lotes preparados) para <b>seleccionar</b> a quién emitir. El monto del certificado siempre sale de los pagos válidos, nunca de la cartera.</p>
-  ${Pn.carteras.length ? `<div class="tabla-scroll"><table><thead><tr><th>Cartera</th><th>Versión</th><th class="num">Personas</th><th class="num">Nuevas (sin repetir)</th><th class="num">Con aportes ${E}</th><th class="num">Elegibles</th><th class="num">Ya emitidos</th><th></th></tr></thead><tbody>${Pn.carteras.map(fila).join('')}</tbody></table></div>
-    <p class="small muted">Las carteras vigentes se leen primero: si una persona está en la vigente y en una histórica, se cuenta una sola vez ("Nuevas"). Una cartera no confirma desafiliaciones ni certificados.</p>`
-    : `<div class="vacio-mod"><p><b>No hay carteras importadas.</b></p><p>Guarda los archivos (.xlsx o .csv con una columna DNI) en la carpeta <b>07_CARTERAS_OPERATIVAS</b> de SharePoint: los vigentes en <b>01_VIGENTE</b> y los anteriores en <b>02_HISTORICO</b>. Luego pulsa <b>Leer la carpeta otra vez</b> en Fuentes de datos.</p></div>`}`;
 }
 
 /* ------------------------------------------------------------ ayuda */
@@ -412,18 +374,21 @@ function exportarDonantes(lista) {
 function panelIniciar() {
   $('#menu').addEventListener('click', (e) => { const b = e.target.closest('.mbtn'); if (b) irModulo(b.dataset.mod); });
   document.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-ir-mod],[data-ficha],[data-pdf],[data-reenviar],[data-usar-cartera],[data-hpag],[data-dpag],rect.clic,#ficha-emitir,#cerrar-ficha,#exp-panel,#exp-hist,#exp-don,#h-sin-lote');
+    const t = e.target.closest('[data-ir-mod],[data-ficha],[data-pdf],[data-reenviar],[data-usar-cartera],[data-seg-ver],[data-exp-sin],[data-hpag],[data-dpag],rect.clic,#ficha-emitir,#cerrar-ficha,#exp-panel,#exp-hist,#exp-don,#h-sin-lote');
     if (!t) return;
     if (t.matches('#cerrar-ficha')) { $('#ficha').hidden = true; return; }
     if (t.dataset.irMod) {
       const m = t.dataset.irMod;
       if (m === 'historico') { Pn.hist = { anio: String(anioEj()), estado: t.dataset.estado || '', q: '', pag: 0, lote: t.dataset.lote || '' }; if (t.dataset.lote) Pn.hist.anio = ''; }
       if (m === 'donantes') Pn.don = { estado: t.dataset.estado || '', q: '', pag: 0 };
+      if (m === 'carteras') Pn.segVer = t.dataset.seg || '';
       $('#ficha').hidden = true;
       irModulo(m, { paso: t.dataset.paso ? +t.dataset.paso : undefined });
       return;
     }
     if (t.dataset.ficha) { abrirFicha(t.dataset.ficha); return; }
+    if (t.dataset.segVer !== undefined) { Pn.segVer = t.dataset.segVer; pintarCarteras(); if (Pn.segVer) $('#detalle-seg').scrollIntoView({ behavior: 'smooth' }); return; }
+    if (t.dataset.expSin) { exportarSinCoincidencia(t.dataset.expSin); return; }
     if (t.dataset.hpag) { Pn.hist.pag = +t.dataset.hpag; pintarHistorico(); return; }
     if (t.dataset.dpag) { Pn.don.pag = +t.dataset.dpag; pintarDonantes(); return; }
     if (t.matches('#h-sin-lote')) { Pn.hist.lote = ''; pintarHistorico(); return; }
@@ -438,7 +403,7 @@ function panelIniciar() {
     if (t.dataset.reenviar) { $('#ficha').hidden = true; irModulo('envios'); $('#buscar-reenvio').value = t.dataset.reenviar; pintarReenvio(); $('#buscar-reenvio').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (t.dataset.usarCartera) {
       const c = cartera(t.dataset.usarCartera); const el = S.donantes.filter((d) => d.estado === 'LISTO' && c.docs.has(d.doc));
-      if (!confirm(`Se seleccionarán ${el.length} persona(s) elegibles de la cartera "${c.nombre}" (se suman a las ya seleccionadas). Todavía no se crea nada. ¿Continuar?`)) return;
+      if (!confirm(`Se seleccionarán ${el.length} persona(s) elegibles del segmento "${c.nombre}" (se suman a las ya seleccionadas). Sus montos salen de los reportes de pago, no de la cartera. Todavía no se crea nada. ¿Continuar?`)) return;
       el.forEach((d) => { d.sel = true; }); $('#filtro').value = 'SEL'; S.pagina = 0; pintarRevision(); irModulo('emision', { paso: 2 }); return;
     }
     if (t.matches('#ficha-emitir')) {

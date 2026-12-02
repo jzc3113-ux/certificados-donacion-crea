@@ -36,18 +36,50 @@ def excel_oficial(ultimo):
 fs['OFICIAL'] = excel_oficial(290)
 
 
-def cartera_xlsx(dnis):
+def libro(hojas):
+    """hojas: lista de (nombre, filas). Libro ficticio con la MISMA estructura de hojas que los de Codex."""
     import io
     import openpyxl
-    wb = openpyxl.Workbook(); ws = wb.active
-    ws.append(['DNI', 'NOMBRE', 'MONTO_PRELIMINAR'])
-    for d in dnis:
-        ws.append([d, 'Persona ficticia', 999])
+    wb = openpyxl.Workbook(); wb.remove(wb.active)
+    for nombre, filas in hojas:
+        ws = wb.create_sheet(nombre)
+        for f in filas:
+            ws.append(f)
     b = io.BytesIO(); wb.save(b); return b.getvalue()
 
 
-fs[f'{RAIZ}/07_CARTERAS_OPERATIVAS/01_VIGENTE/CARTERA_FICTICIA_V2.xlsx'] = cartera_xlsx(['11111111', '44444444'])
-fs[f'{RAIZ}/07_CARTERAS_OPERATIVAS/02_HISTORICO/LOTE_FICTICIO_v1.csv'] = 'DNI;NOMBRE\r\n44444444;X\r\n66666666;Y\r\n'.encode('utf-8')
+CAB = ['Nombre', 'DNI/RUC', 'Correo', 'Celular', 'ID_Cartera', 'Prioridad de prueba', 'Monto 2026 identificado (S/)']
+V2 = libro([
+    ('Resumen', [['Indicador de control', 'Valor', 'Lectura'], ['Cartera maestra', 9, 'ficticio'], ['Candidatos', 3, 'ficticio']]),
+    ('Cartera_Prueba_2026', [CAB, ['Ana', '11111111', 'a@f.pe', '', 'AC-1', 'P1', 999], ['Diego', '44444444', 'd@f.pe', '', 'AC-4', 'P2', 50], ['Nadie', '99999901', 'n@f.pe', '', 'AC-9', 'P3', 10]]),
+    ('Importacion_Plataforma', [CAB[:6], ['Ana', '11111111', 'a@f.pe', '', 'AC-1', 'P1'], ['Diego', '44444444', 'd@f.pe', '', 'AC-4', 'P2'], ['Diego', '44444444', 'd@f.pe', '', 'AC-4', 'P2'], ['Nadie', '99999901', '', '', 'AC-9', 'P3']]),
+    ('Cartera_Maestra', [['CARTERA MAESTRA FICTICIA'], [], ['ID_Cartera', 'Nombre', 'Programa', 'DNI/RUC', 'Estado para cartera'],
+                         ['AC-1', 'Ana', 'Amigos Crea+', '11111111', 'INCLUIR'], ['AC-2', 'José', 'Amigos Crea+', '02222222', 'INCLUIR'], ['AC-3', 'Carla', 'Amigos Crea+', '33333333', 'PENDIENTE'],
+                         ['AC-4', 'Diego', 'Amigos Crea+', '44444444', 'INCLUIR'], ['AC-5', 'Elena', 'Amigos Crea+', '55555555', 'INCLUIR'], ['AC-9', 'Nadie', 'Nieto Crea+', '99999901', 'INCLUIR'],
+                         ['AC-10', 'Otro', 'Amigos Crea+', '99999902', 'PENDIENTE'], ['AC-11', 'Sin documento', 'Amigos Crea+', 'SIN DNI', 'REVISAR'], ['AC-2', 'José repetido', 'Amigos Crea+', 2222222, 'INCLUIR']]),
+    ('Pendientes_Validacion', [['DNI/RUC', 'Nombre', 'Motivo'], ['99999902', 'Otro', 'Sin pago'], ['66666666', 'Fabio', 'Revisar']]),
+    ('Formularios_Origen', [['ID respuesta', 'DNI/RUC', 'Nombre'], [1, '55555555', 'Elena'], [2, '55555555', 'Elena']]),
+    ('Nieto_Cruce', [['DNI/RUC', 'Nombre', 'Estado'], ['99999901', 'Nadie', 'Finalización']]),
+    ('Solicitudes_Correo', [['DNI/RUC', 'Nombre', 'Correo principal', 'Estado'], ['55555555', 'Elena', 'e@f.pe', 'Recibida'], ['77777777', 'Gustavo', 'g@f.pe', 'Recibida']]),
+    ('Pausas_Reducciones_v1', [['DNI/RUC', 'Nombre', 'Tipo de solicitud', 'Monto confirmado al corte (S/)', 'Tratamiento recomendado'], ['66666666', 'Fabio', 'Pausa solicitada', 25, 'REVISAR: PAUSA/REDUCCIÓN']]),
+    ('Desafiliados_Niubiz_v1', [['DNI/RUC', 'Nombre recuperado', 'Estado de afiliación registrado', 'Monto 2026 identificado (S/)', 'Estado para cartera'], ['11111111', 'Ana', 'Desafiliación registrada', 450, 'INCLUIR EN PRUEBA'], ['99999903', 'Lejano', 'Desafiliación registrada', 100, 'INCLUIR EN PRUEBA']]),
+    ('Pagos_Confirmados', [['DNI/RUC', 'Fecha', 'Monto'], ['11111111', '2026-01-12', 50], ['11111111', '2026-02-12', 50]]),
+    ('Fuentes_Criterios', [['Fuente', 'Criterio'], ['Niubiz', 'Cargos autorizados']]),
+    ('Metodologia', [['Paso', 'Descripción'], [1, 'Cruce de formularios y pagos']]),
+    ('Exclusiones', [['DNI/RUC', 'Nombre', 'Motivo'], ['78787878', 'Hilda', 'Sin cobros exitosos']]),
+])
+V1 = libro([
+    ('Resumen', [['Indicador', 'Valor'], ['Cartera maestra', 2]]),
+    ('Cartera_Maestra', [['ID_Cartera', 'Nombre', 'DNI/RUC'], ['AC-1', 'Ana', '11111111'], ['AC-8', 'Solo histórico', '88888888']]),
+    ('Cartera_Prueba_2026', [CAB[:6], ['Ana', '11111111', 'a@f.pe', '', 'AC-1', 'P1']]),
+])
+CSV_CAB = 'Nombre,DNI/RUC,Correo,Celular,ID_Cartera,Prioridad de prueba\r\n'
+CARP = f'{RAIZ}/07_CARTERAS_OPERATIVAS'
+fs[f'{CARP}/01_VIGENTE/CREA_CARTERA_UNIFICADA_CERTIFICADOS_2026_V2_NIETO.xlsx'] = V2
+fs[f'{CARP}/01_VIGENTE/CREA_LOTE_PRUEBA_CERTIFICADOS_2026_78_CONTACTOS.csv'] = ('﻿' + CSV_CAB + 'Ana,11111111,a@f.pe,,AC-1,P1 · Antecedente\r\nDiego,44444444,d@f.pe,,AC-4,P2 · Desafiliación\r\nNadie,99999901,,,AC-9,Desafiliación Nieto Crea+\r\n').encode('utf-8')
+fs[f'{CARP}/02_HISTORICO/CREA_CARTERA_UNIFICADA_CERTIFICADOS_AMIGOS_CREA_2026_v1.xlsx'] = V1
+fs[f'{CARP}/02_HISTORICO/CREA_LOTE_PRUEBA_CERTIFICADOS_2026_71_CONTACTOS.csv'] = ('﻿' + CSV_CAB + 'Ana,11111111,a@f.pe,,AC-1,P1\r\n').encode('utf-8')
+fs[f'{RAIZ}/01_REPORTES/AFRUS/archivo_dañado.xlsx'] = b'esto no es un excel'  # un reporte roto no debe impedir importar carteras
 correos = []    # sendMail
 fallar = set()  # direcciones que fallan una vez
 carpetas = set()
@@ -167,8 +199,20 @@ with sync_playwright() as p:
     check(pg.is_visible('#mod-panel') and not pg.is_visible('#paso1'), 'al entrar se ve el panel de control, no el asistente')
     kpi = lambda t: pg.evaluate(f"[...document.querySelectorAll('.kpi')].find(k => k.querySelector('.t').textContent === {t!r}).querySelector('.v').textContent")
     check(kpi('Donantes identificados') == '7' and kpi('Pendientes de emisión') == '7' and kpi('Certificados emitidos') == '0', f"KPI iniciales: 7 identificados, 7 pendientes, 0 emitidos ({kpi('Donantes identificados')}, {kpi('Pendientes de emisión')}, {kpi('Certificados emitidos')})")
-    check(kpi('Solicitudes pendientes') == 'Sin información disponible', 'sin formularios: "Sin información disponible", no cero')
-    check(len(pg.evaluate('Pn.carteras')) == 2 and pg.evaluate('Pn.carteras.map(c => c.nuevos)') == [2, 1], f"carteras: vigente primero, sin duplicar ({pg.evaluate('Pn.carteras.map(c => [c.nombre, c.nuevos])')})")
+    imp = pg.evaluate("({estado: Pn.importacion.estado, fuente: Pn.importacion.fuente, soloHist: Pn.importacion.soloHist, archivos: Pn.importacion.archivos.map(a => [a.archivo, a.version, a.estado, a.hojas.map(h => [h.hoja, h.rol, h.filas, h.regs.size, h.descartados, h.duplicados])])})")
+    print('   importación:', json.dumps(imp, ensure_ascii=False)[:600])
+    check(imp['estado'] == 'ok' and imp['fuente'] == 'vigente' and len(imp['archivos']) == 4 and all(a[2] == 'ok' for a in imp['archivos']), 'carteras: 4 archivos importados aunque un reporte esté dañado; segmentos desde la versión vigente')
+    v2 = next(a for a in imp['archivos'] if 'V2' in a[0]); hojas = {h[0]: h for h in v2[3]}
+    check(len(hojas) == 14 and all(hojas[h][1] is None for h in ('Resumen', 'Fuentes_Criterios', 'Metodologia')) and hojas['Pagos_Confirmados'][1] == 'pagos', 'V2: 14 hojas, cada una por separado; resumen y metodología no son listas; pagos solo referencia')
+    check(hojas['Cartera_Maestra'][2:] == [9, 7, 1, 1], f"Cartera_Maestra (encabezado en la fila 3, DNI en la 4.ª columna): 9 filas, 7 personas, 1 descartada, 1 duplicada ({hojas['Cartera_Maestra'][2:]})")
+    check(hojas['Importacion_Plataforma'][5] == 1 and imp['soloHist'] == 1, 'duplicados por hoja y comparación con la versión histórica')
+    cr = pg.evaluate("(() => { const c = cruceSegmento(cartera('candidatos')); return [c.unicos, c.encontrados, c.sinCoincidencia, c.conAportes, c.monto, c.elegibles.length]; })()")
+    check(cr == [3, 2, ['99999901'], 2, 600, 2], f'candidatos (2 hojas + CSV, sin duplicar): 3 personas, 2 con pagos, 1 sin coincidencia, S/ 600 recalculado (no S/ 999 de la cartera) ({cr})')
+    check(pg.evaluate("Pn.segmentos.map(s => s.id)")[:2] == ['maestra', 'candidatos'] and pg.evaluate("Pn.segmentos.some(s => s.id === 'pagos')") is False, 'segmentos ordenados; la hoja de pagos de Codex no es un segmento')
+    check(kpi('Desafiliados con aportes') == '1' and kpi('Solicitudes registradas') == '2', f"KPI de carteras: 1 desafiliado con aportes, 2 solicitudes ({kpi('Desafiliados con aportes')}, {kpi('Solicitudes registradas')})")
+    falta = pg.evaluate("(async () => { const c = M.cfg.carpeta; M.cfg.carpeta = 'NoExiste'; await leerCarteras(); const e = Pn.importacion.estado; M.cfg.carpeta = c; await leerCarteras(); return e; })()")
+    check(falta == 'inexistente', f'carpeta inexistente se informa como tal, no como vacía ({falta})')
+    check(any(a['tipoTexto'] == 'Error al leer' for a in pg.evaluate('S.archivos')), 'el reporte dañado queda listado con "Error al leer"')
     check(pg.locator('.alerta').count() > 0, f"panel con alertas ({pg.locator('.alerta').count()})")
     pg.select_option('#f-plat', 'AFRUS')
     check(kpi('Donantes identificados') == pg.evaluate("String(S.donantes.filter(d => d.pagos.some(p => p.plataforma === 'AFRUS')).length)"), 'filtro de plataforma recalcula los indicadores')
@@ -177,7 +221,7 @@ with sync_playwright() as p:
     pg.click('.kpi:has-text("Pendientes de emisión")')
     check(pg.is_visible('#mod-donantes') and pg.input_value('#d-estado') == 'LISTO', 'pulsar un KPI abre la lista filtrada')
     pg.click('[data-ficha="11111111"]'); pg.wait_for_selector('#ficha', state='visible')
-    check('Aportes válidos por ejercicio' in pg.inner_text('#ficha') and 'CARTERA_FICTICIA_V2' in pg.inner_text('#ficha'), 'ficha del donante con aportes y segmentos')
+    check('Aportes válidos por ejercicio' in pg.inner_text('#ficha') and 'Cartera maestra' in pg.inner_text('#ficha'), 'ficha del donante con aportes y segmentos')
     pg.click('#cerrar-ficha')
     pg.click('[data-mod="fuentes"]')
     check('Operadora de Prueba' in pg.inner_text('#sesion'), 'sesión mostrada')
@@ -313,7 +357,13 @@ with sync_playwright() as p:
     check(dl.value.suggested_filename.endswith('.pdf'), 'descarga del PDF original desde el histórico')
     pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'm365_historico.png'), full_page=True)
     pg.click('[data-mod="carteras"]')
-    check('Seleccionar sus' in pg.inner_text('#mod-carteras'), 'módulo de carteras con sus personas y acción de selección')
+    check('Candidatos a prueba' in pg.inner_text('#mod-carteras'), 'módulo de carteras con sus segmentos')
+    pg.click('[data-seg-ver="candidatos"]'); pg.wait_for_selector('#detalle-seg')
+    check('difiere' in pg.inner_text('#detalle-seg') and 'S/ 550.00' in pg.inner_text('#detalle-seg'), 'detalle: monto recalculado (S/ 550) y aviso de que la cartera difiere (S/ 999)')
+    with pg.expect_download() as dl:
+        pg.click('[data-exp-sin="candidatos"]')
+    check(dl.value.suggested_filename == 'sin_coincidencia_candidatos.csv', 'exportar los sin coincidencia')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'm365_carteras.png'), full_page=True)
     pg.click('[data-mod="ayuda"]'); check('Preguntas frecuentes' in pg.inner_text('#mod-ayuda'), 'módulo de ayuda')
     pg.set_viewport_size({'width': 390, 'height': 844}); pg.click('[data-mod="panel"]')
     ancho = pg.evaluate('document.documentElement.scrollWidth')
