@@ -66,12 +66,19 @@ function pintarEstado1() {
   it.push(S.plantillas.personas
     ? ['ok', 'Plantilla oficial lista', 'El certificado se arma sobre el formato oficial de Crea+.']
     : ['mal', 'Falta la plantilla del certificado', 'Debe estar en <b>05_HERRAMIENTA</b> con el nombre <b>plantilla_personas.pdf</b>.']);
-  if (S.emitidos.size) it.push(['info', `${S.emitidos.size.toLocaleString('es-PE')} personas ya tienen su certificado de este año`, 'No se les volverá a crear.']);
+  const yaEm = [...S.emitidos.keys()].filter((k) => k.endsWith('|' + c.anio)).length;
+  if (yaEm) it.push(['info', `${yaEm.toLocaleString('es-PE')} personas ya tienen su certificado de ${c.anio}`, 'No se les volverá a crear para este ejercicio.']);
   const raros = S.archivos.filter((a) => a.tipo === 'DESCONOCIDO');
   if (raros.length) it.push(['mal', `${raros.length} archivo(s) no se reconocieron y no se usan`, raros.map((a) => esc(a.nombre)).join(', ')]);
   if (enSesion() && M.lotes) {
-    const pend = M.lotes.reduce((s, l) => s + pendientesDe(l).pend.length, 0);
-    if (pend) it.push(['warn', `Hay ${pend.toLocaleString('es-PE')} certificados ya creados que faltan enviar`, '<button class="sec" data-ir="4" style="margin-top:6px">Ir a enviarlos</button>']);
+    const oficiales = M.lotes.filter((l) => !l.prueba);
+    const incompletos = oficiales.filter((l) => l.faltan.length).length;
+    const sinAn = oficiales.reduce((t, l) => t + sinAnotar(l).length, 0);
+    const pend = oficiales.reduce((t, l) => t + pendientesDe(l).pend.length, 0);
+    const ir = (txt) => `<button class="sec" data-ir="4" style="margin-top:6px">${txt}</button>`;
+    if (incompletos) it.push(['mal', `${incompletos} lote(s) quedaron incompletos`, 'La subida se cortó y faltan PDF. ' + ir('Completarlos')]);
+    if (sinAn) it.push(['warn', `${sinAn} certificado(s) no están anotados en Emitidos`, 'Contabilidad no los verá hasta anotarlos. ' + ir('Anotarlos')]);
+    if (pend) it.push(['warn', `Hay ${pend.toLocaleString('es-PE')} certificados ya creados que faltan enviar`, ir('Ir a enviarlos')]);
   }
   const ico = { ok: '✓', warn: '!', mal: '✕', info: 'i' };
   $('#estado-general').innerHTML = it.map(([t, tit, det]) => `<li><span class="ico ${t}">${ico[t]}</span><div><b>${tit}</b><div class="det">${det}</div></div></li>`).join('');
@@ -85,12 +92,14 @@ function uxActualizar() {
     b.classList.toggle('hecho', k !== U.paso && pasoPermitido(k));
     b.querySelector('.n').textContent = k !== U.paso && k < U.max ? '✓' : k;
   }
-  const listos = S.donantes.filter((d) => d.incluir && d.estado === 'LISTO').length;
-  const muestras = S.muestrasVistas.size;
-  const ok2 = listos > 0 && muestras >= 3;
+  const listos = seleccionados().length;
+  const nec = muestrasNecesarias(); const hechas = Math.min(muestrasHechas(), nec);
+  const ok2 = listos > 0 && hechas >= nec;
   $('#btn-a-paso3').disabled = !ok2;
-  $('#motivo-2').textContent = !listos ? 'No hay donantes listos.' : muestras < 3 ? `Mira ${3 - muestras} ejemplo(s) más.` : '';
-  $('#btn-muestra').textContent = muestras ? 'Ver otro ejemplo' : 'Ver un ejemplo';
+  $('#motivo-2').textContent = !listos ? 'Selecciona al menos a una persona.' : hechas < nec ? `Mira ${nec - hechas} ejemplo(s) más de los seleccionados.` : '';
+  $('#btn-muestra').textContent = hechas ? 'Ver otro ejemplo' : 'Ver un ejemplo';
+  $('#btn-muestra').disabled = !listos;
+  $('#subtitulo').textContent = `Ejercicio ${ejercicioActual()}`;
   const creado = !$('#post-crear').hidden;
   $('#btn-a-paso4').hidden = !creado;
   $('#form-crear').hidden = creado;
@@ -121,7 +130,8 @@ function uxIniciar() {
   $('#btn-a-paso3').addEventListener('click', () => { $('#post-crear').hidden = true; actualizarPaso3(); irA(3); });
   $('#btn-a-paso4').addEventListener('click', () => irA(4));
   $('#btn-muestra').addEventListener('click', () => {
-    const listos = S.donantes.map((d, i) => [d, i]).filter(([d]) => d.incluir && d.estado === 'LISTO');
+    const listos = S.donantes.map((d, i) => [d, i]).filter(([d]) => d.sel && d.estado === 'LISTO');
+    if (!listos.length) { aviso('Primero selecciona a las personas a las que quieres emitir.', 'warn'); return; }
     const nuevos = listos.filter(([d]) => !S.muestrasVistas.has(d.doc));
     const pool = nuevos.length ? nuevos : listos;
     if (!pool.length) { aviso('No hay donantes listos para mostrar.', 'warn'); return; }
