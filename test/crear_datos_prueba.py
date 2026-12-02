@@ -133,11 +133,11 @@ wb.save(os.path.join(OUT, 'Base_donantes_FICTICIA.xlsx'))
 esperado = {
     '11111111': {'total': 550.0, 'estado': 'LISTO', 'lineas': [[9, 50.0], [1, 100.0]]},
     '02222222': {'total': 340.0, 'estado': 'LISTO', 'lineas': [[6, 30.0], [4, 40.0]]},
-    '33333333': {'total': 100.0, 'estado': 'REVISAR'},
+    '33333333': {'total': 100.0, 'estado': 'LISTO'},
     '44444444': {'total': 50.0, 'estado': 'LISTO'},
     '55555555': {'total': 60.0, 'estado': 'LISTO'},
     '66666666': {'total': 25.0, 'estado': 'LISTO'},
-    '77777777': {'total': 70.0, 'estado': 'REVISAR'},
+    '77777777': {'total': 70.0, 'estado': 'LISTO'},
     'sin_doc': 1,
 }
 json.dump(esperado, open(os.path.join(OUT, 'esperado.json'), 'w'), indent=1)

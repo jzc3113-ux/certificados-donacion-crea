@@ -197,6 +197,7 @@ async function leerExcelOficial() {
   const cNum = cab.indexOf('numero de certificado');
   const cNom = cab.findIndex((c) => c.startsWith('senor(es)') || c.includes('razon social'));
   const cDoc = cab.findIndex((c) => c.startsWith('dni'));
+  const cFecha = cab.lastIndexOf('fecha');
   let max = 0, usados = 0;
   for (let k = fc + 1; k < h.filas.length; k++) {
     const f = h.filas[k]; const num = limpiar(f[cNum]);
@@ -204,7 +205,7 @@ async function leerExcelOficial() {
     usados++;
     const n = parseInt(num.slice(SERIE.length), 10); if (n > max) max = n;
     const doc = cDoc >= 0 ? normDoc(f[cDoc]) : '';
-    if (doc && !S.emitidos.has(doc)) { const l = S.previos.get(doc) || []; if (!l.includes(num)) l.push(num); S.previos.set(doc, l); }
+    if (doc) agregarPrevio(doc, num, cFecha >= 0 ? anioDe(f[cFecha]) : 0);
   }
   return { max, siguiente: max + 1, usados, nombre: meta.name, webUrl: meta.webUrl, leido: new Date() };
 }
@@ -225,6 +226,64 @@ async function anotarEmitidos(L) {
   }
   for (let k = desde; k < filas.length; k += 100) await graph('POST', `${base}/rows`, { values: filas.slice(k, k + 100) });
   return item;
+}
+
+/* ------------------------------------------------------------ recuperación de lotes */
+// Números ya anotados en Emitidos (para detectar lotes que quedaron sin anotar).
+async function leerEmitidos() {
+  let item;
+  try { item = await graph('GET', rutaDrive(RUTAS.emitidos)); } catch (e) { if (e.status === 404) { M.emitidosNums = new Set(); return; } throw e; }
+  const base = `${M.driveBase}/items/${item.id}/workbook/tables/Emitidos`;
+  const nums = new Set();
+  for (let salto = 0; ; salto += 500) {
+    const v = (await graph('GET', `${base}/rows?$top=500&$skip=${salto}`)).value || [];
+    for (const r of v) { const n = limpiar(r.values[0][1]); if (n) nums.add(n); }
+    if (v.length < 500) break;
+  }
+  M.emitidosNums = nums;
+}
+const sinAnotar = (l) => (!l.prueba && M.emitidosNums ? l.filas.filter((f) => !M.emitidosNums.has(f.numero_certificado)) : []);
+
+// Lote incompleto (se cortó la subida): genera SOLO los PDF que faltan, con los MISMOS números, si los montos no cambiaron.
+async function completarLote(nombre) {
+  const lote = M.lotes.find((l) => l.nombre === nombre);
+  if (!S.donantes.length) consolidar();
+  const problemas = []; let hechos = 0;
+  for (const f of lote.faltan) {
+    const d = S.donantes.find((x) => x.doc === normDoc(f.documento));
+    if (!d) { problemas.push(`${f.numero_certificado}: no se encontraron sus pagos en los reportes cargados`); continue; }
+    if (Math.abs(d.total - Number(f.monto_total)) > 0.005) { problemas.push(`${f.numero_certificado}: el monto cambió (${f.monto_total} → ${d.total.toFixed(2)}); revisar con Contabilidad`); continue; }
+    const P = params(); P.emision = fecha(f.fecha_emision) || P.emision;
+    const bytes = await pdfCertificado(d, f.numero_certificado, P, await plantillaDe(d.tipo), lote.prueba);
+    try { await subir(`${lote.rel}/certificados/${f.archivo}`, bytes); hechos++; } catch (e) { if (e.status !== 409) throw e; hechos++; }
+  }
+  await leerLotes(); pintarLotes();
+  if (problemas.length) aviso(`Se completaron ${hechos}. No se pudieron completar ${problemas.length}: ${problemas.join(' · ')}`, 'warn');
+  else aviso(`Lote completo: se generaron los ${hechos} PDF que faltaban, con sus mismos números.`, 'ok');
+}
+
+// Lote que no quedó anotado en Emitidos: se anota desde su propio archivo filas_para_REPORTE.txt (sin duplicar).
+async function anotarPendientes(nombre) {
+  const lote = M.lotes.find((l) => l.nombre === nombre);
+  if (!lote.reporteItem) throw new Error('el lote no tiene el archivo filas_para_REPORTE.txt');
+  const texto = await decodificar(await descargar(lote.reporteItem));
+  const faltan = new Set(sinAnotar(lote).map((f) => f.numero_certificado));
+  const reporte = texto.split(/\r?\n/).filter(Boolean).map((l) => l.split('\t')).filter((r) => faltan.has(r[1]));
+  if (!reporte.length) { aviso('No había nada pendiente de anotar.', 'info'); return; }
+  await anotarEmitidos({ reporte, nombreLote: lote.nombre });
+  reporte.forEach((r) => M.emitidosNums.add(r[1]));
+  pintarLotes();
+  aviso(`Se anotaron ${reporte.length} certificado(s) en Emitidos.`, 'ok');
+}
+
+// Marca un lote existente como PRUEBA (sube PRUEBA.txt; no borra nada). Para lotes creados con datos ficticios.
+async function marcarPrueba(nombre) {
+  const lote = M.lotes.find((l) => l.nombre === nombre);
+  const r = rangoLote(lote);
+  if (!confirm(`¿Marcar el lote N.º ${r.desde} al ${r.hasta} como PRUEBA?\n\nHazlo SOLO si se creó con datos ficticios. Esos números dejarán de contar para la numeración y esas personas dejarán de estar bloqueadas. No se borra ningún archivo.`)) return;
+  await subir(`${lote.rel}/PRUEBA.txt`, new TextEncoder().encode(`Marcado como lote de prueba el ${new Date().toLocaleString('es-PE')} por ${(M.yo && (M.yo.mail || M.yo.displayName)) || ''}.\r\n`));
+  aviso('Lote marcado como prueba. Volviendo a leer la carpeta…', 'ok');
+  setTimeout(() => location.reload(), 1200);
 }
 
 /* ------------------------------------------------------------ preparar la carpeta (estructura fija) */
@@ -268,7 +327,7 @@ async function actualizarDesdeSharePoint() {
     let n = 0;
     for (const g of grupos) {
       for (const it of await listarTodo(g)) {
-        if (/^~\$/.test(it.name) || /Registro certificados 2026\.xlsx$/i.test(it.name)) continue;
+        if (/^~\$/.test(it.name) || /^(Registro|Emitidos) certificados \d{4}\.xlsx$/i.test(it.name)) continue;
         if (g === RUTAS.herramienta && !/^plantilla_(personas|empresas)\.pdf$/i.test(it.name)) continue;
         if (!/\.(csv|xlsx|xlsm|pdf)$/i.test(it.name)) continue;
         if (S.archivos.some((a) => a.ruta === it.rel)) continue;
@@ -281,6 +340,7 @@ async function actualizarDesdeSharePoint() {
     }
     await leerLotes();
     await abrirRegistro();
+    try { await leerEmitidos(); } catch (e) { M.emitidosNums = null; }
     try { S.oficial = await leerExcelOficial(); } catch (e) { S.oficial = { error: e.message }; }
     M.leido = true;
   } catch (e) {
@@ -304,26 +364,31 @@ async function leerLotes() {
     const texto = await decodificar(await descargar(man));
     const filas = [];
     let cab = null;
-    recorrerCSV(texto, (r) => { if (!cab) { cab = r.map(sinTildes); return; } filas.push(Object.fromEntries(cab.map((k, i) => [k, limpiar(r[i])]))); });
-    for (const f of filas) {
-      S.emitidos.set(normDoc(f.documento), f.numero_certificado);
+    recorrerCSV(texto, (r) => { if (!cab) { cab = r.map(sinTildes); return; } if (r.some((x) => limpiar(x))) filas.push(Object.fromEntries(cab.map((k, i) => [k, limpiar(r[i])]))); });
+    // Un lote de prueba (marca PRUEBA.txt o nombre lote_PRUEBA_) nunca cuenta para la numeración ni bloquea donantes.
+    const prueba = /_PRUEBA_/i.test(c.name) || hijos.some((h) => h.name === 'PRUEBA.txt');
+    const ejercicio = filas.length ? anioDe(filas[0].periodo_desde) : 0;
+    if (!prueba) for (const f of filas) {
+      S.emitidos.set(claveEm(normDoc(f.documento), anioDe(f.periodo_desde)), f.numero_certificado);
       if (f.numero_certificado.startsWith(SERIE)) { const k = parseInt(f.numero_certificado.slice(SERIE.length), 10); if (k > S.maxEmitido) S.maxEmitido = k; }
     }
     const pdfs = new Map((await listar(c.rel + '/certificados')).map((h) => [h.name, h]));
-    M.lotes.push({ nombre: c.name, rel: c.rel, filas, pdfs });
+    const faltan = filas.filter((f) => !pdfs.has(f.archivo));
+    M.lotes.push({ nombre: c.name, rel: c.rel, filas, pdfs, prueba, ejercicio, faltan, reporteItem: hijos.find((h) => h.name === 'filas_para_REPORTE.txt') || null });
   }
 }
 
 /* ------------------------------------------------------------ generar y guardar en SharePoint */
 async function generarEnSharePoint() {
   await sitio();
-  if (S.oficial && !S.oficial.error) {
+  const esPrueba = $('#p-prueba').checked;
+  if (!esPrueba && S.oficial && !S.oficial.error) {
     const o = await leerExcelOficial();
     S.oficial = o;
     if (siguienteNumero() < o.siguiente) {
       $('#p-numero').value = String(Math.max(o.siguiente, S.maxEmitido + 1));
       actualizarPaso3();
-      throw new Error(`Mientras tanto se emitió el N.º ${SERIE}${o.max} en el Excel oficial. Actualicé el número a ${$('#p-numero').value}: revísalo y vuelve a pulsar Crear.`);
+      const e = new Error(`Mientras tanto se emitió el N.º ${SERIE}${o.max} en el Excel oficial. Actualicé el número a ${$('#p-numero').value}: revísalo y vuelve a pulsar Crear. No se creó nada.`); e.cambioNumero = true; throw e;
     }
   }
   const L = await prepararLote();
@@ -338,14 +403,17 @@ async function generarEnSharePoint() {
   }
   cerrarLote(L);
   let anotado = true;
-  try { await anotarEmitidos(L); } catch (e) { anotado = false; aviso('Los certificados se crearon, pero no se pudieron anotar en "Emitidos": ' + e.message + ' Usa el botón "Descargar filas".', 'warn'); }
-  $('#post-anotado').hidden = !anotado; $('#post-manual').hidden = anotado;
+  if (!L.prueba) {
+    try { await anotarEmitidos(L); L.listos.forEach((d, k) => M.emitidosNums && M.emitidosNums.add(SERIE + (L.n + k))); }
+    catch (e) { anotado = false; aviso('Los certificados se crearon, pero no se pudieron anotar en "Emitidos": ' + e.message + ' Puedes anotarlos después desde el paso 4 ("Anotar en Emitidos").', 'warn'); }
+  }
+  $('#post-anotado').hidden = !anotado || L.prueba; $('#post-manual').hidden = anotado || L.prueba; $('#post-prueba').hidden = !L.prueba;
   await leerLotes();
   if (!M.registro) await abrirRegistro();
   pintarLotes();
   $('#progreso').hidden = true;
   M.ultimoLote = L;
-  $('#post-crear-titulo').textContent = `Listo: ${L.listos.length.toLocaleString('es-PE')} certificados creados (N.º ${L.n} al ${L.n + L.listos.length - 1})`;
+  $('#post-crear-titulo').textContent = L.prueba ? `Listo: ${L.listos.length} certificado(s) de PRUEBA creados (sin valor oficial)` : `Listo: ${L.listos.length.toLocaleString('es-PE')} certificado(s) creado(s) (N.º ${L.n} al ${L.n + L.listos.length - 1})`;
   $('#post-crear-num').textContent = SERIE + L.n;
   $('#post-crear').hidden = false;
 }
@@ -353,19 +421,20 @@ async function generarEnSharePoint() {
 /* ------------------------------------------------------------ envío */
 function pendientesDe(lote) {
   const reg = M.registro ? M.registro.porNumero : new Map();
-  const pend = [], inciertos = [], enviados = [];
+  const pend = [], inciertos = [], enviados = [], sinCorreo = [];
   for (const f of lote.filas) {
     const r = reg.get(f.numero_certificado);
     if (r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO')) enviados.push(f);
     else if (r && r.estado === 'ENVIANDO') inciertos.push(f);
+    else if (!correoValido(f.correo)) sinCorreo.push(f);
     else pend.push(f);
   }
-  return { pend, inciertos, enviados };
+  return { pend, inciertos, enviados, sinCorreo };
 }
 
 function cuerpoCorreo(f) {
   const nombre = esc(f.nombre);
-  const anio = (f.periodo_desde || '').slice(0, 4) || '2026';
+  const anio = (f.periodo_desde || '').slice(0, 4) || String(ejercicioActual());
   return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1d2030;max-width:600px">
 <p>Estimado/a ${nombre}:</p>
 <p>Recibe un cordial saludo del equipo de Crea+.</p>
@@ -380,6 +449,8 @@ const PRUEBA_MAX = 3;
 async function enviarLote(nombreLote, prueba) {
   if (M.enviando) return;
   const lote = M.lotes.find((l) => l.nombre === nombreLote);
+  if (!prueba && lote.prueba) { aviso('Este es un lote de PRUEBA: no se puede enviar a donantes.', 'error'); return; }
+  if (lote.faltan.length) { aviso('Este lote está incompleto: primero pulsa "Completar lote".', 'error'); return; }
   await abrirRegistro();
   let { pend, inciertos } = pendientesDe(lote);
   if (!pend.length) { aviso('Ya se enviaron todos los certificados de este grupo.', 'info'); return; }
@@ -406,7 +477,7 @@ async function enviarLote(nombreLote, prueba) {
       if (!prueba) idx = await registrar({ ...base, estado: 'ENVIANDO' }); // reserva antes de enviar
       await graph('POST', `/users/${encodeURIComponent(M.cfg.buzon)}/sendMail`, {
         message: {
-          subject: `${prueba ? '[PRUEBA] ' : ''}Crea+ | Tu certificado de donación ${(f.periodo_desde || '2026').slice(0, 4)} N.º ${f.numero_certificado}`,
+          subject: `${prueba ? '[PRUEBA] ' : ''}Crea+ | Tu certificado de donación ${(f.periodo_desde || String(ejercicioActual())).slice(0, 4)} N.º ${f.numero_certificado}`,
           body: { contentType: 'HTML', content: cuerpoCorreo(f) },
           toRecipients: [{ emailAddress: { address: prueba ? destinoPrueba : f.correo } }],
           attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: f.archivo, contentType: 'application/pdf', contentBytes: b64(bytes) }],
@@ -444,6 +515,7 @@ async function reenviar(nombreLote, numero, correo) {
   const lote = M.lotes.find((l) => l.nombre === nombreLote);
   const f = lote && lote.filas.find((x) => x.numero_certificado === numero);
   if (!f) throw new Error('No se encontró ese certificado.');
+  if (lote.prueba) { aviso('Ese certificado es de un lote de PRUEBA: no se envía a donantes.', 'error'); return; }
   correo = limpiar(correo).toLowerCase();
   if (!correoValido(correo)) { aviso('Ese correo no parece válido. Revísalo.', 'warn'); return; }
   if (!confirm(`Se reenviará el certificado N.º ${numero} de ${f.nombre} a ${correo}. ¿Continuar?`)) return;
@@ -455,7 +527,7 @@ async function reenviar(nombreLote, numero, correo) {
     const bytes = await descargar(it);
     await graph('POST', `/users/${encodeURIComponent(M.cfg.buzon)}/sendMail`, {
       message: {
-        subject: `Crea+ | Tu certificado de donación ${(f.periodo_desde || '2026').slice(0, 4)} N.º ${f.numero_certificado}`,
+        subject: `${lote.prueba ? '[PRUEBA] ' : ''}Crea+ | Tu certificado de donación ${(f.periodo_desde || String(ejercicioActual())).slice(0, 4)} N.º ${f.numero_certificado}`,
         body: { contentType: 'HTML', content: cuerpoCorreo(f) },
         toRecipients: [{ emailAddress: { address: correo } }],
         attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: f.archivo, contentType: 'application/pdf', contentBytes: b64(bytes) }],
@@ -515,22 +587,31 @@ function pintarLotes() {
   if (!caja) return;
   if (!M.lotes.length) { caja.innerHTML = '<p class="caja info">Todavía no hay certificados creados. Créalos en el paso 3.</p>'; return; }
   const pruebas = M.registro ? M.registro.pruebaLotes : new Set();
-  const orden = [...M.lotes].sort((a, b) => pendientesDe(b).pend.length - pendientesDe(a).pend.length || b.nombre.localeCompare(a.nombre));
+  const peso = (l) => (l.prueba ? -1e6 : 0) + l.faltan.length * 1000 + pendientesDe(l).pend.length;
+  const orden = [...M.lotes].sort((a, b) => peso(b) - peso(a) || b.nombre.localeCompare(a.nombre));
   caja.innerHTML = orden.map((l) => {
-    const p = pendientesDe(l); const r = rangoLote(l);
+    const p = pendientesDe(l); const r = rangoLote(l); const n = esc(l.nombre);
     const probado = pruebas.has(l.nombre) || M.probados.has(l.nombre);
-    const titulo = `<h3>Certificados N.º ${r.desde} al ${r.hasta}</h3><p class="muted small" style="margin:0">${l.filas.length.toLocaleString('es-PE')} certificados · creados el ${r.fecha}</p>`;
+    const sa = sinAnotar(l);
+    const titulo = `<h3>${l.prueba ? '<span class="etq-prueba">PRUEBA</span> ' : ''}Certificados N.º ${r.desde} al ${r.hasta}</h3><p class="muted small" style="margin:0">${l.filas.length.toLocaleString('es-PE')} certificado(s)${l.ejercicio ? ` · ejercicio ${l.ejercicio}` : ''} · creados el ${r.fecha}${l.prueba ? ' · sin valor oficial: no cuenta para la numeración ni bloquea a nadie' : ''}</p>`;
+    const avisos = [];
+    if (l.faltan.length) avisos.push(`<div class="caja mal"><b>Lote incompleto:</b> faltan ${l.faltan.length} PDF (la subida se cortó). No se puede enviar hasta completarlo. <button class="sec completar-lote" data-l="${n}">Completar lote</button></div>`);
+    if (sa.length) avisos.push(`<div class="caja warn"><b>${sa.length} certificado(s) no están anotados en Emitidos</b> (Contabilidad no los verá). <button class="sec anotar-lote" data-l="${n}">Anotar en Emitidos</button></div>`);
+    if (p.sinCorreo.length) avisos.push(`<div class="caja info">${p.sinCorreo.length} certificado(s) sin correo válido: no se envían. Puedes descargarlos o, cuando tengas el correo, enviarlos desde "¿Un donante dice que no le llegó?".</div>`);
+    const marcar = l.prueba ? '' : `<button class="link marcar-prueba" data-l="${n}">Marcar como lote de prueba</button>`;
     if (!p.pend.length) {
-      return `<div class="lote">${titulo}<p class="caja ok" style="margin-bottom:0">✓ Todos enviados (${p.enviados.length.toLocaleString('es-PE')}).${p.inciertos.length ? ` ${p.inciertos.length} en duda: revisa Elementos enviados.` : ''}</p></div>`;
+      return `<div class="lote">${titulo}${avisos.join('')}<p class="caja ok" style="margin-bottom:0">✓ ${l.prueba ? 'Lote de prueba.' : `Enviados: ${p.enviados.length.toLocaleString('es-PE')}.`}${p.inciertos.length ? ` ${p.inciertos.length} en duda: revisa Elementos enviados.` : ''}</p>${marcar}</div>`;
     }
-    return `<div class="lote">${titulo}
+    const bloqueado = l.faltan.length > 0;
+    const mPrueba = Math.min(PRUEBA_MAX, p.pend.length);
+    return `<div class="lote">${titulo}${avisos.join('')}
       <p style="margin:10px 0 0"><b>${p.enviados.length.toLocaleString('es-PE')}</b> enviados · <b>${p.pend.length.toLocaleString('es-PE')}</b> por enviar${p.inciertos.length ? ` · <b>${p.inciertos.length}</b> en duda` : ''}</p>
       <div class="etapas">
-        <div class="etapa ${probado ? 'hecha' : ''}"><h4>${probado ? '✓ ' : ''}a) Envíate una prueba</h4><p>Te llegan ${Math.min(PRUEBA_MAX, p.pend.length)} correos de ejemplo a ti. Revisa que el PDF se abra y que todo esté bien.</p>
-          <button class="sec enviar-prueba" data-l="${esc(l.nombre)}">Enviarme ${Math.min(PRUEBA_MAX, p.pend.length)} de prueba</button></div>
-        <div class="etapa"><h4>b) Envía a los donantes</h4><p>${probado ? 'Cuando hayas revisado la prueba en tu correo.' : 'Se activa después de la prueba.'}</p>
-          <button class="enviar-lote" data-l="${esc(l.nombre)}" ${probado ? '' : 'disabled'}>Enviar a ${p.pend.length.toLocaleString('es-PE')} donantes</button></div>
-      </div></div>`;
+        <div class="etapa ${probado ? 'hecha' : ''}"><h4>${probado ? '✓ ' : ''}a) Envíate una prueba</h4><p>Te llega${mPrueba > 1 ? 'n' : ''} ${mPrueba} correo(s) de ejemplo a ti. Revisa que el PDF se abra y que todo esté bien.</p>
+          <button class="sec enviar-prueba" data-l="${n}" ${bloqueado ? 'disabled' : ''}>Enviarme ${mPrueba} de prueba</button></div>
+        ${l.prueba ? '<div class="etapa"><h4>b) Envío a donantes</h4><p>No disponible: es un lote de prueba.</p></div>' : `<div class="etapa"><h4>b) Envía a los donantes</h4><p>${probado ? 'Cuando hayas revisado la prueba en tu correo.' : 'Se activa después de la prueba.'}</p>
+          <button class="enviar-lote" data-l="${n}" ${probado && !bloqueado ? '' : 'disabled'}>Enviar a ${p.pend.length.toLocaleString('es-PE')} donante(s)</button></div>`}
+      </div>${marcar}</div>`;
   }).join('');
 }
 
@@ -552,7 +633,7 @@ async function iniciarM365() {
   });
   $('#btn-generar-sp').addEventListener('click', async () => {
     $('#btn-generar-sp').disabled = true;
-    try { await generarEnSharePoint(); } catch (e) { aviso('No se pudieron guardar los certificados en SharePoint: ' + e.message, 'error'); }
+    try { await generarEnSharePoint(); } catch (e) { $('#progreso').hidden = true; aviso(e.cambioNumero ? e.message : 'No se pudieron guardar los certificados en SharePoint: ' + e.message + ' Si el lote quedó a medias, en el paso 4 aparecerá "Completar lote".', e.cambioNumero ? 'warn' : 'error'); if (!e.cambioNumero) { try { await leerLotes(); pintarLotes(); } catch (e2) { /* se verá al volver a leer la carpeta */ } } }
     actualizarPaso3();
   });
   $('#btn-descargar-filas').addEventListener('click', () => {
@@ -563,6 +644,16 @@ async function iniciarM365() {
     document.body.appendChild(a); a.click(); a.remove();
   });
   $('#lista-lotes').addEventListener('click', async (e) => {
+    const r = e.target.closest('.completar-lote, .anotar-lote, .marcar-prueba');
+    if (r) {
+      r.disabled = true;
+      try {
+        if (r.classList.contains('completar-lote')) await completarLote(r.dataset.l);
+        else if (r.classList.contains('anotar-lote')) await anotarPendientes(r.dataset.l);
+        else await marcarPrueba(r.dataset.l);
+      } catch (err) { aviso('No se pudo completar la acción: ' + err.message, 'error'); }
+      r.disabled = false; return;
+    }
     const b = e.target.closest('.enviar-lote, .enviar-prueba'); if (!b) return;
     const prueba = b.classList.contains('enviar-prueba');
     b.disabled = true;

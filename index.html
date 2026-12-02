@@ -158,11 +158,25 @@ details.mas { border-radius:14px; }
 .exito { display:flex; gap:18px; align-items:center; }
 .exito img { width:110px; flex:none; }
 @media (max-width:760px) { #bienvenida { grid-template-columns:1fr; padding:28px 22px; } #bienvenida img.ilus { max-width:160px; } .paso h2 { font-size:32px; } }
+.modos { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin:0 0 16px; }
+.modos div { border:1px solid var(--borde); border-radius:14px; padding:10px 14px; background:#fff; }
+.modos b { display:block; color:var(--azul); } .modos span { font-size:13.5px; color:var(--gris); }
+.barra-sel { display:flex; gap:10px; align-items:center; flex-wrap:wrap; background:var(--azul2); border-radius:14px; padding:10px 14px; margin:6px 0 12px; }
+.barra-sel > span { margin-right:auto; }
+.barra-sel button { padding:7px 14px; font-size:14px; }
+tr.elegido td { background:#F1F0FF; }
+.metrica.elegido { background:var(--azul2); } .metrica.elegido b { color:var(--azul); }
+.aviso-envio { color:#7a5a00; }
+.etq-prueba { background:#b42318; color:#fff; font-weight:700; font-size:12px; padding:2px 8px; border-radius:6px; letter-spacing:.5px; vertical-align:middle; }
+table.resumen { margin:6px 0 12px; border:1px solid var(--borde); border-radius:12px; overflow:hidden; } table.resumen th { position:static; width:18%; background:var(--gris2); } table.resumen td { background:#fff; }
+#tabla-donantes td:nth-child(9) { min-width:200px; }
+#tabla-donantes td input:not([type=checkbox]), #tabla-donantes td select { min-width:150px; }
+:focus-visible { outline:3px solid var(--lavanda); outline-offset:2px; }
 </style>
 </head>
 <body>
 <header class="barra">
-  <div class="marca"><img src="data:image/png;base64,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" alt="Crea+"><span class="sep"></span><div><h1>Certificados de donación</h1><p>Amigos Crea+ 2026</p></div></div>
+  <div class="marca"><img src="data:image/png;base64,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" alt="Crea+"><span class="sep"></span><div><h1>Certificados de donación</h1><p id="subtitulo">Crea+</p></div></div>
   <div id="sesion"></div>
 </header>
 <div class="franja" aria-hidden="true"><svg width="100%" height="22" preserveAspectRatio="xMinYMid slice" viewBox="0 0 900 22"><path d="M11 0 A11 11 0 0 0 11 22 Z" fill="#CBEBAB"/><circle cx="22" cy="11" r="11" fill="#FFF0A4"/><path d="M33 0 A11 11 0 0 1 33 22 Z" fill="#FFC1EB"/><path d="M55 0 A11 11 0 0 0 55 22 Z" fill="#CBEBAB"/><path d="M66 0 A11 11 0 0 0 66 22 Z" fill="#6D66D9"/><circle cx="77" cy="11" r="11" fill="#FFC1EB"/><path d="M99 0 A11 11 0 0 0 99 22 Z" fill="#CBEBAB"/><path d="M110 0 A11 11 0 0 0 110 22 Z" fill="#6D66D9"/><circle cx="121" cy="11" r="11" fill="#FFF0A4"/><path d="M132 0 A11 11 0 0 1 132 22 Z" fill="#FFC1EB"/><path d="M154 0 A11 11 0 0 0 154 22 Z" fill="#CBEBAB"/><path d="M165 0 A11 11 0 0 0 165 22 Z" fill="#6D66D9"/><circle cx="176" cy="11" r="11" fill="#FFC1EB"/><path d="M198 0 A11 11 0 0 0 198 22 Z" fill="#CBEBAB"/><path d="M209 0 A11 11 0 0 0 209 22 Z" fill="#CBEBAB"/><circle cx="220" cy="11" r="11" fill="#FFF0A4"/><path d="M231 0 A11 11 0 0 1 231 22 Z" fill="#FFC1EB"/><path d="M253 0 A11 11 0 0 0 253 22 Z" fill="#CBEBAB"/><path d="M264 0 A11 11 0 0 0 264 22 Z" fill="#6D66D9"/><circle cx="275" cy="11" r="11" fill="#FFC1EB"/><path d="M297 0 A11 11 0 0 0 297 22 Z" fill="#CBEBAB"/><path d="M308 0 A11 11 0 0 0 308 22 Z" fill="#6D66D9"/><circle cx="319" cy="11" r="11" fill="#FFF0A4"/><path d="M330 0 A11 11 0 0 1 330 22 Z" fill="#FFC1EB"/><path d="M352 0 A11 11 0 0 0 352 22 Z" fill="#CBEBAB"/><path d="M363 0 A11 11 0 0 0 363 22 Z" fill="#6D66D9"/><circle cx="374" cy="11" r="11" fill="#FFC1EB"/><path d="M396 0 A11 11 0 0 0 396 22 Z" fill="#CBEBAB"/><path d="M407 0 A11 11 0 0 0 407 22 Z" fill="#CBEBAB"/><circle cx="418" cy="11" r="11" fill="#FFF0A4"/><path d="M429 0 A11 11 0 0 1 429 22 Z" fill="#FFC1EB"/><path d="M451 0 A11 11 0 0 0 451 22 Z" fill="#CBEBAB"/><path d="M462 0 A11 11 0 0 0 462 22 Z" fill="#6D66D9"/><circle cx="473" cy="11" r="11" fill="#FFC1EB"/><path d="M495 0 A11 11 0 0 0 495 22 Z" fill="#CBEBAB"/><path d="M506 0 A11 11 0 0 0 506 22 Z" fill="#6D66D9"/><circle cx="517" cy="11" r="11" fill="#FFF0A4"/><path d="M528 0 A11 11 0 0 1 528 22 Z" fill="#FFC1EB"/><path d="M550 0 A11 11 0 0 0 550 22 Z" fill="#CBEBAB"/><path d="M561 0 A11 11 0 0 0 561 22 Z" fill="#6D66D9"/><circle cx="572" cy="11" r="11" fill="#FFC1EB"/><path d="M594 0 A11 11 0 0 0 594 22 Z" fill="#CBEBAB"/><path d="M605 0 A11 11 0 0 0 605 22 Z" fill="#CBEBAB"/><circle cx="616" cy="11" r="11" fill="#FFF0A4"/><path d="M627 0 A11 11 0 0 1 627 22 Z" fill="#FFC1EB"/><path d="M649 0 A11 11 0 0 0 649 22 Z" fill="#CBEBAB"/><path d="M660 0 A11 11 0 0 0 660 22 Z" fill="#6D66D9"/><circle cx="671" cy="11" r="11" fill="#FFC1EB"/><path d="M693 0 A11 11 0 0 0 693 22 Z" fill="#CBEBAB"/><path d="M704 0 A11 11 0 0 0 704 22 Z" fill="#6D66D9"/><circle cx="715" cy="11" r="11" fill="#FFF0A4"/><path d="M726 0 A11 11 0 0 1 726 22 Z" fill="#FFC1EB"/><path d="M748 0 A11 11 0 0 0 748 22 Z" fill="#CBEBAB"/><path d="M759 0 A11 11 0 0 0 759 22 Z" fill="#6D66D9"/><circle cx="770" cy="11" r="11" fill="#FFC1EB"/><path d="M792 0 A11 11 0 0 0 792 22 Z" fill="#CBEBAB"/><path d="M803 0 A11 11 0 0 0 803 22 Z" fill="#CBEBAB"/><circle cx="814" cy="11" r="11" fill="#FFF0A4"/><path d="M825 0 A11 11 0 0 1 825 22 Z" fill="#FFC1EB"/><path d="M847 0 A11 11 0 0 0 847 22 Z" fill="#CBEBAB"/><path d="M858 0 A11 11 0 0 0 858 22 Z" fill="#6D66D9"/><circle cx="869" cy="11" r="11" fill="#FFC1EB"/><path d="M891 0 A11 11 0 0 0 891 22 Z" fill="#CBEBAB"/><path d="M902 0 A11 11 0 0 0 902 22 Z" fill="#6D66D9"/></svg></div>
@@ -225,24 +239,32 @@ details.mas { border-radius:14px; }
 
 <section class="paso" id="paso2" hidden>
   <h2>Revisa a los donantes</h2>
-  <p class="sub">Cada persona aparece una sola vez, con todas sus donaciones exitosas del año. Solo tienes que mirar las que <b>necesitan tu ayuda</b>.</p>
+  <p class="sub">Cada persona aparece una sola vez, con todas sus donaciones exitosas del ejercicio. <b>Nadie está seleccionado al empezar:</b> marca a quién quieres emitir.</p>
+  <div class="modos">
+    <div><b>Un donante</b><span>Búscalo y marca su casilla.</span></div>
+    <div><b>Varios donantes</b><span>Márcalos uno por uno, o filtra la lista y usa "Seleccionar los elegibles que se ven".</span></div>
+    <div><b>Campaña anual</b><span>Usa "Campaña anual: seleccionar a todos los elegibles". Te pedirá confirmar.</span></div>
+  </div>
   <div class="metricas" id="contadores"></div>
   <div id="ayuda-filtro" class="caja warn" hidden></div>
   <div class="fila">
     <div class="campo"><label for="filtro">Mostrar</label>
       <select id="filtro">
-        <option value="REVISAR">Necesitan tu ayuda</option><option value="LISTO">Listos</option><option value="EMITIDO">Ya tienen certificado</option><option value="EXCLUIDOS">Dejados fuera</option><option value="TODOS">Todos</option>
+        <option value="LISTO">Elegibles</option><option value="SEL">Seleccionados</option><option value="REVISAR">Observados (necesitan tu ayuda)</option><option value="SINCORREO">Elegibles sin correo</option><option value="EMITIDO">Ya emitidos este ejercicio</option><option value="TODOS">Todos</option>
       </select></div>
     <div class="campo"><label for="buscar">Buscar</label><input id="buscar" placeholder="Nombre, DNI o correo"></div>
   </div>
+  <div class="barra-sel" id="barra-sel" aria-live="polite"></div>
+  <div class="fila" hidden>
+  </div>
   <div class="tabla-scroll">
-    <table id="tabla-donantes"><thead><tr><th title="Incluir">Incluir</th><th>Estado</th><th>Nombre</th><th>DNI / RUC</th><th>Correo</th><th class="num">Pagos</th><th class="num">Total</th><th>Detalle</th><th>Qué falta</th><th></th></tr></thead><tbody></tbody></table>
+    <table id="tabla-donantes"><thead><tr><th>Elegir</th><th>Estado</th><th>Nombre</th><th>DNI / RUC</th><th>Correo</th><th class="num">Pagos</th><th class="num">Total</th><th>Detalle</th><th>Qué falta</th><th></th></tr></thead><tbody></tbody></table>
   </div>
   <div id="paginas"></div>
   <div id="sin-doc" style="margin-top:12px"></div>
   <div class="caja info" style="margin-top:22px">
-    <h3>Mira 3 certificados de ejemplo</h3>
-    <p>Abre tres certificados y revisa que el nombre, el DNI, los montos y los meses estén bien. Puedes usar el botón de abajo o <b>Ver PDF</b> en cualquier fila.</p>
+    <h3>Mira ejemplos de las personas seleccionadas</h3>
+    <p>Abre hasta 3 certificados de las personas que seleccionaste (si es una sola, basta con el suyo) y revisa que el nombre, el DNI, los montos y los meses estén bien. Puedes usar el botón de abajo o <b>Ver PDF</b> en cualquier fila.</p>
     <div class="puntos" id="estado-muestras"></div>
     <button class="sec" id="btn-muestra">Ver un ejemplo</button>
   </div>
@@ -257,12 +279,13 @@ details.mas { border-radius:14px; }
   <p class="sub">Se crean con la plantilla oficial y se guardan en la carpeta <b>04_LOTES</b> de SharePoint. Todavía no se envía nada.</p>
   <div id="form-crear">
   <p class="grande-num" id="resumen-crear"></p>
+  <div id="resumen-sel"></div>
   <div id="caja-plantillas" class="caja mal" hidden>
     <p id="estado-plantillas"></p>
     <label class="sec" style="display:inline-block;cursor:pointer;margin-top:6px">Elegir plantillas PDF<input id="input-plantillas" type="file" accept=".pdf" multiple hidden></label>
     <p class="small">Archivos <b>plantilla_personas.pdf</b> y <b>plantilla_empresas.pdf</b> de la carpeta 05_HERRAMIENTA.</p>
   </div>
-  <div class="tarjeta" style="margin:16px 0;padding:20px 22px">
+  <div class="tarjeta" id="caja-numero" style="margin:16px 0;padding:20px 22px">
     <h3>Número del primer certificado</h3>
     <div class="fila" style="align-items:center">
       <span style="font-size:20px;font-weight:700;color:var(--gris)">002-000021,</span><input id="p-numero" inputmode="numeric" aria-label="Número del primer certificado">
@@ -278,12 +301,16 @@ details.mas { border-radius:14px; }
   <details class="mas"><summary>Cambiar la fecha de emisión</summary>
     <div class="campo"><label for="p-emision">Fecha de emisión que aparece en los certificados</label><input type="date" id="p-emision"></div>
   </details>
+  <details class="mas"><summary>Hacer un lote de prueba (para practicar)</summary>
+    <label class="check" style="background:#fff"><input type="checkbox" id="p-prueba"><span><b>Lote de prueba:</b> los certificados salen con números PRUEBA-1, PRUEBA-2… y la marca de agua "PRUEBA – SIN VALOR". No usan la numeración oficial, no se anotan en Emitidos, no bloquean a nadie y nunca se envían a donantes.</span></label>
+  </details>
   <label class="check"><input type="checkbox" id="confirmo"><span>Revisé los ejemplos y los datos son correctos. Entiendo que estos certificados son documentos oficiales de Crea+.</span></label>
   </div>
   <div id="progreso" hidden style="margin-top:14px"><progress id="barra" max="100" value="0"></progress><p id="progreso-texto"></p></div>
   <div id="post-crear" class="caja ok" hidden>
     <h3 id="post-crear-titulo">Certificados creados</h3>
-    <p id="post-anotado">Quedaron anotados automáticamente en <b>03_CONTROL / Emitidos certificados 2026.xlsx</b>, con las mismas columnas de la hoja REPORTE. No tienes que hacer nada más en Excel: Contabilidad los copia al Excel oficial. Ya puedes enviarlos.</p>
+    <p id="post-anotado">Quedaron anotados automáticamente en el Excel <b>Emitidos</b> de 03_CONTROL, con las mismas columnas de la hoja REPORTE. No tienes que hacer nada más en Excel: Contabilidad los copia al Excel oficial. Ya puedes enviarlos.</p>
+    <p id="post-prueba" hidden>Son certificados de <b>prueba</b>: tienen marca de agua, no usan la numeración oficial y no bloquean a nadie. En el paso 4 puedes enviártelos a ti para practicar.</p>
     <div id="post-manual" hidden>
       <p><b>No se pudieron anotar solos.</b> Anótalos tú en el Excel oficial para que nadie más use esos números:</p>
       <ol>
@@ -376,13 +403,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>window.CD_CFG = {"clientId": "98bd7e7a-1005-4cae-8f54-03798c143df9", "tenantId": "d480019e-1929-44c7-82e2-6f1ad842e96d"};</script>
 <script>/* Certificados de donación Crea+ — app local (todo se procesa en este navegador). */
 'use strict';
-const { PDFDocument, StandardFonts, rgb } = PDFLib;
+const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
 
 /* ------------------------------------------------------------------ constantes */
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
   'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MESES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
 const SERIE = '002-000021,';
+const SERIE_PRUEBA = 'PRUEBA-';
 const PAGE_W = 595.304, PAGE_H = 841.89;
 const MAX_LINEAS = 8;
 
@@ -409,8 +437,8 @@ const S = {
   duplicados: 0,
   base: new Map(),       // doc -> {nombres:Set, correos:Set}
   basePorCorreo: new Map(),
-  emitidos: new Map(),   // doc -> numero (lotes anteriores de esta app: bloquean)
-  previos: new Map(),    // doc -> [números] (certificados del Excel: solo informan)
+  emitidos: new Map(),   // "doc|ejercicio" -> número (lotes oficiales de esta app: bloquean SOLO ese ejercicio)
+  previos: new Map(),    // doc -> [{num, anio}] (certificados del Excel oficial u otros registros: solo informan)
   maxEmitido: 0,
   donantes: [],          // resultado de la consolidación
   sinDoc: [],            // pagos exitosos sin documento
@@ -458,6 +486,11 @@ function fecha(v) {
   return null;
 }
 const fkey = (f) => f ? f.y * 10000 + f.m * 100 + f.d : 0;
+const claveEm = (doc, anio) => `${doc}|${anio}`;
+const ejercicioActual = () => { const f = fecha($('#p-desde').value); return f ? f.y : new Date().getFullYear(); };
+const anioDe = (v) => { const f = fecha(v); if (f) return f.y; const m = /(19|20)\d\d/.exec(limpiar(v)); return m ? +m[0] : 0; };
+function agregarPrevio(doc, num, anio) { const l = S.previos.get(doc) || []; if (!l.some((x) => x.num === num)) l.push({ num, anio }); S.previos.set(doc, l); }
+const seleccionados = () => S.donantes.filter((d) => d.sel && d.estado === 'LISTO');
 const ftexto = (f) => `${f.d} de ${MESES[f.m - 1]} de ${f.y}`;
 
 function aviso(texto, tipo = 'info') {
@@ -661,10 +694,11 @@ async function cargarArchivo(file) {
       info.tipo = esLote ? 'REGISTRO' : 'PREVIOS';
       recorrer((r) => {
         const num = limpiar(r[rec.ix.numero_certificado]); const doc = normDoc(r[rec.ix[kdoc]]);
-        if (!num || !doc) return;
+        if (!num || !doc || num.startsWith(SERIE_PRUEBA)) return;
         info.filas++;
-        if (esLote) S.emitidos.set(doc, num);
-        else { const l = S.previos.get(doc) || []; l.push(num); S.previos.set(doc, l); }
+        const anio = 'periodo_desde' in rec.ix ? anioDe(r[rec.ix.periodo_desde]) : 0;
+        if (esLote && anio) S.emitidos.set(claveEm(doc, anio), num);
+        else agregarPrevio(doc, num, anio);
         if (num.startsWith(SERIE)) { const n = parseInt(num.slice(SERIE.length), 10); if (n > S.maxEmitido) S.maxEmitido = n; }
       });
       return true;
@@ -741,6 +775,7 @@ function mesesTexto(meses, anio, concepto, font, size, maxW) {
 function consolidar() {
   const P = params();
   const kd = fkey(P.desde), kh = fkey(P.hasta);
+  const ejercicio = P.desde ? P.desde.y : 0;
   const porDoc = new Map();
   S.sinDoc = [];
   let fueraPeriodo = 0;
@@ -769,9 +804,10 @@ function consolidar() {
       correos: base && base.correos.size ? [...base.correos] : correosPlat,
       correo: '', direccion: prev ? prev.direccion || '' : '',
       editadoNombre: prev ? prev.editadoNombre : false, editadoCorreo: prev ? prev.editadoCorreo : false,
-      incluir: prev ? prev.incluir : true,
-      emitido: S.emitidos.get(doc) || '',
-      previos: S.previos.get(doc) || [],
+      sel: prev ? prev.sel : false,
+      ejercicio,
+      emitido: S.emitidos.get(claveEm(doc, ejercicio)) || '',
+      previos: (S.previos.get(doc) || []).filter((x) => !x.anio || x.anio === ejercicio).map((x) => x.num),
       total: Math.round(pagos.reduce((s, p) => s + p.monto, 0) * 100) / 100,
       plataformas: [...new Set(pagos.map((p) => p.plataforma))].join(', '),
       variosNombresBase: base ? base.nombres.size > 1 : false,
@@ -783,8 +819,8 @@ function consolidar() {
     d.lineas = [...porMonto.entries()].sort((a, b) => fkey(a[1][0].f) - fkey(b[1][0].f)).map(([k, ps]) => ({
       cantidad: ps.length, valor: +k, meses: ps.map((p) => p.f.m), anio: ps[0].f.y,
     }));
-    if (prev === undefined && d.emitido) d.incluir = false;
     validar(d);
+    if (d.estado !== 'LISTO') d.sel = false;
     S.donantes.push(d);
   }
   S.donantes.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -797,15 +833,16 @@ function validar(d) {
   if (d.tipo === 'empresas' && !d.direccion) obs.push('Empresa: falta la dirección');
   if (!d.nombre) obs.push('Sin nombre');
   if (d.variosNombresBase && !d.editadoNombre) obs.push('La base tiene más de un nombre para este documento');
-  if (!d.correo) obs.push(d.correos.length > 1 ? `Hay ${d.correos.length} correos distintos: elige uno` : 'Sin correo');
-  else if (!correoValido(d.correo)) obs.push('Correo con formato inválido');
   if (d.lineas.length > MAX_LINEAS) obs.push(`Tiene ${d.lineas.length} importes distintos (máximo ${MAX_LINEAS})`);
   if (new Set(d.lineas.map((l) => l.anio)).size > 1) obs.push('Pagos de más de un año en el mismo certificado');
   if (S.metric && d.nombre && S.metric.widthOfTextAtSize(d.nombre, 7) > LAYOUT[d.tipo].nombre.maxW) obs.push('Nombre demasiado largo para el certificado');
-  if (d.emitido) obs.push(`Ya tiene certificado emitido: ${d.emitido}`);
   d.obs = obs;
+  // Lo que falta para ENVIAR por correo no impide EMITIR: el certificado se puede crear y descargar.
+  d.obsEnvio = !d.correo ? (d.correos.length > 1 ? `Hay ${d.correos.length} correos: elige uno para enviarlo` : 'Sin correo: se emite, pero no se envía')
+    : !correoValido(d.correo) ? 'Correo inválido: corrígelo para enviarlo' : '';
   d.nota = d.previos.length ? `Tenía certificado(s) anterior(es): ${d.previos.join(', ')}. Este certificado anual lo(s) reemplaza.` : '';
-  d.estado = obs.length ? (d.emitido && obs.length === 1 ? 'EMITIDO' : 'REVISAR') : 'LISTO';
+  d.estado = d.emitido ? 'EMITIDO' : obs.length ? 'REVISAR' : 'LISTO';
+  if (d.estado !== 'LISTO') d.sel = false;
 }
 
 /* ------------------------------------------------------------------ PDF */
@@ -825,7 +862,7 @@ function ajustar(font, texto, size, maxW, min = 6.5) {
   return s;
 }
 
-async function pdfCertificado(d, numeroCert, P, plantillaDoc) {
+async function pdfCertificado(d, numeroCert, P, plantillaDoc, prueba = false) {
   const L = LAYOUT[d.tipo];
   const doc = await PDFDocument.create();
   doc.setTitle(`Certificado de donación ${numeroCert}`);
@@ -857,6 +894,10 @@ async function pdfCertificado(d, numeroCert, P, plantillaDoc) {
   T('S/', L.filas.monedaX, L.total.y, L.total.size);
   Tder(importe(d.total), L.total.rx, L.total.y, L.total.size);
   T(`${P.ciudad} ${ftexto(P.emision)}`, L.ciudad.x, L.ciudad.y, L.size, neg);
+  if (prueba) {
+    page.drawText('PRUEBA - SIN VALOR', { x: 95, y: 250, size: 54, font: neg, color: rgb(0.85, 0.1, 0.1), opacity: 0.28, rotate: degrees(45) });
+    page.drawText('Documento de prueba generado con datos de ensayo. No es un certificado oficial.', { x: 40, y: 20, size: 8, font: reg, color: rgb(0.7, 0.1, 0.1) });
+  }
   return doc.save({ useObjectStreams: true });
 }
 
@@ -874,20 +915,26 @@ function pintarArchivos() {
 
 function filtrados() {
   const f = $('#filtro').value, q = sinTildes($('#buscar').value);
-  return S.donantes.filter((d) => (f === 'TODOS' || (f === 'EXCLUIDOS' ? !d.incluir : d.estado === f && d.incluir)) &&
+  return S.donantes.filter((d) => (f === 'TODOS' || (f === 'SEL' ? d.sel : f === 'SINCORREO' ? d.estado === 'LISTO' && !!d.obsEnvio : d.estado === f)) &&
     (!q || sinTildes(d.nombre + ' ' + d.doc + ' ' + d.correo).includes(q)));
 }
 
 function pintarRevision() {
-  const c = { LISTO: 0, REVISAR: 0, EMITIDO: 0 }; let excl = 0, totalListo = 0;
-  for (const d of S.donantes) { if (!d.incluir) excl++; else { c[d.estado]++; if (d.estado === 'LISTO') totalListo += d.total; } }
+  const c = { LISTO: 0, REVISAR: 0, EMITIDO: 0 }; let totalListo = 0;
+  for (const d of S.donantes) { c[d.estado]++; if (d.estado === 'LISTO') totalListo += d.total; }
+  const sel = seleccionados(); const totalSel = sel.reduce((t, d) => t + d.total, 0);
   const f = $('#filtro').value;
   const tarj = (val, n, txt, cls) => `<button class="metrica ${cls} ${f === val ? 'sel' : ''}" data-f="${val}"><b>${n.toLocaleString('es-PE')}</b><span>${txt}</span></button>`;
-  $('#contadores').innerHTML = tarj('LISTO', c.LISTO, `listos · ${soles(totalListo)}`, 'ok') + tarj('REVISAR', c.REVISAR, 'necesitan tu ayuda', c.REVISAR ? 'warn' : '') +
-    tarj('EMITIDO', c.EMITIDO, 'ya tienen certificado', '') + tarj('EXCLUIDOS', excl, 'dejados fuera', '');
+  $('#contadores').innerHTML = tarj('LISTO', c.LISTO, `elegibles · ${soles(totalListo)}`, 'ok') + tarj('REVISAR', c.REVISAR, 'observados (necesitan tu ayuda)', c.REVISAR ? 'warn' : '') +
+    tarj('EMITIDO', c.EMITIDO, `ya tienen certificado ${ejercicioActual()}`, '') + tarj('SEL', sel.length, `seleccionados · ${soles(totalSel)}`, sel.length ? 'elegido' : '');
   $('#ayuda-filtro').hidden = !(f === 'REVISAR' && c.REVISAR);
-  $('#ayuda-filtro').innerHTML = 'A estas personas les falta algo (lo dice la columna <b>Qué falta</b>). Corrígelo en la misma fila (por ejemplo, escribe el correo) y pasarán a <b>Listos</b>. Si no puedes resolverlo, desmarca <b>Incluir</b>: no recibirán certificado por ahora.';
+  $('#ayuda-filtro').innerHTML = 'A estas personas les falta algo para poder emitir su certificado (lo dice la columna <b>Qué falta</b>). Corrígelo en la misma fila y pasarán a <b>Elegibles</b>.';
   const lista = filtrados();
+  const elegFiltrados = lista.filter((d) => d.estado === 'LISTO' && !d.sel).length;
+  $('#barra-sel').innerHTML = `<span><b>${sel.length.toLocaleString('es-PE')}</b> seleccionado(s) · <b>${soles(totalSel)}</b></span>
+    <button class="sec" id="sel-filtrados" ${elegFiltrados ? '' : 'disabled'}>Seleccionar los ${elegFiltrados.toLocaleString('es-PE')} elegibles que se ven en esta lista</button>
+    <button class="sec" id="sel-campana" ${c.LISTO ? '' : 'disabled'}>Campaña anual: seleccionar a todos los elegibles (${c.LISTO.toLocaleString('es-PE')})</button>
+    <button class="link" id="sel-ninguno" ${sel.length ? '' : 'disabled'}>Desmarcar todos</button>`;
   const POR = 50; const pags = Math.max(1, Math.ceil(lista.length / POR));
   S.pagina = Math.min(S.pagina, pags - 1);
   const vis = lista.slice(S.pagina * POR, S.pagina * POR + POR);
@@ -896,14 +943,14 @@ function pintarRevision() {
     const correoCampo = d.correos.length > 1 && !d.editadoCorreo
       ? `<select data-i="${i}" class="ed-correo-sel"><option value="">— elegir —</option>${d.correos.map((x) => `<option ${x === d.correo ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`
       : `<input data-i="${i}" class="ed-correo" value="${esc(d.correo)}" placeholder="correo@ejemplo.com">`;
-    return `<tr class="${!d.incluir ? 'excluido' : d.estado === 'LISTO' ? 'listo' : 'revisar'}">
-      <td><input type="checkbox" data-i="${i}" class="ed-incluir" ${d.incluir ? 'checked' : ''} title="Incluir"></td>
-      <td><span class="estado ${d.estado}">${d.estado === 'LISTO' ? 'Listo' : d.estado === 'EMITIDO' ? 'Ya tiene' : 'Falta algo'}</span></td>
+    return `<tr class="${d.estado === 'LISTO' ? (d.sel ? 'elegido' : 'listo') : d.estado === 'EMITIDO' ? 'excluido' : 'revisar'}">
+      <td><input type="checkbox" data-i="${i}" class="ed-sel" ${d.sel ? 'checked' : ''} ${d.estado === 'LISTO' ? '' : 'disabled'} aria-label="Seleccionar a ${esc(d.nombre || d.doc)}"></td>
+      <td><span class="estado ${d.estado}">${d.estado === 'LISTO' ? 'Elegible' : d.estado === 'EMITIDO' ? 'Ya emitido' : 'Observado'}</span></td>
       <td><input data-i="${i}" class="ed-nombre" value="${esc(d.nombre)}"></td>
       <td>${esc(d.doc)}</td><td>${correoCampo}</td>
       <td class="num">${d.pagos.length}</td><td class="num">${soles(d.total)}</td>
       <td class="small" style="white-space:nowrap">${d.lineas.map((l) => `${l.cantidad} × ${soles(l.valor)}`).join('<br>')}<br><span class="muted">${esc(d.plataformas)}</span></td>
-      <td class="small">${d.tipo === 'empresas' ? `<input data-i="${i}" class="ed-dir" value="${esc(d.direccion)}" placeholder="Dirección de la empresa"><br>` : ''}${d.obs.map(esc).join('<br>')}${d.nota ? `<br><span class="muted">${esc(d.nota)}</span>` : ''}</td>
+      <td class="small">${d.tipo === 'empresas' ? `<input data-i="${i}" class="ed-dir" value="${esc(d.direccion)}" placeholder="Dirección de la empresa"><br>` : ''}${d.emitido ? `Ya tiene el certificado ${esc(d.emitido)} de ${d.ejercicio}<br>` : ''}${d.obs.map(esc).join('<br>')}${d.obsEnvio ? `<br><span class="aviso-envio">✉ ${esc(d.obsEnvio)}</span>` : ''}${d.nota ? `<br><span class="muted">${esc(d.nota)}</span>` : ''}</td>
       <td><button class="sec ver" data-i="${i}" style="padding:5px 12px;white-space:nowrap">Ver PDF</button></td></tr>`;
   }).join('') || '<tr><td colspan="10" class="muted">No hay registros con este filtro.</td></tr>';
   $('#paginas').innerHTML = pags > 1 ? Array.from({ length: pags }, (_, k) => `<button class="pag ${k === S.pagina ? 'act' : ''}" data-p="${k}">${k + 1}</button>`).join('') : '';
@@ -912,15 +959,22 @@ function pintarRevision() {
   actualizarPaso3();
 }
 
+function muestrasNecesarias() { return Math.min(3, seleccionados().length); }
+function muestrasHechas() { const docs = new Set(seleccionados().map((d) => d.doc)); return [...S.muestrasVistas].filter((x) => docs.has(x)).length; }
+
 function actualizarPaso3() {
-  const listos = S.donantes.filter((d) => d.incluir && d.estado === 'LISTO').length;
-  const plantillasOk = S.plantillas.personas && (S.plantillas.empresas || !S.donantes.some((d) => d.incluir && d.estado === 'LISTO' && d.tipo === 'empresas'));
-  const sig = siguienteNumero();
-  const muestras = S.muestrasVistas.size;
-  $('#estado-muestras').innerHTML = [0, 1, 2].map((k) => `<span class="punto ${k < muestras ? 'ok' : ''}">${k < muestras ? '✓' : k + 1}</span>`).join('') + `<span class="muted small" style="margin-left:6px">${Math.min(muestras, 3)} de 3 ejemplos vistos</span>`;
+  const selL = seleccionados(); const listos = selL.length;
+  const plantillasOk = S.plantillas.personas && (S.plantillas.empresas || !selL.some((d) => d.tipo === 'empresas'));
+  const prueba = $('#p-prueba').checked;
+  const sig = prueba ? 1 : siguienteNumero();
+  const necesarias = muestrasNecesarias(); const muestras = Math.min(muestrasHechas(), necesarias);
+  $('#estado-muestras').innerHTML = necesarias
+    ? Array.from({ length: necesarias }, (_, k) => `<span class="punto ${k < muestras ? 'ok' : ''}">${k < muestras ? '✓' : k + 1}</span>`).join('') + `<span class="muted small" style="margin-left:6px">${muestras} de ${necesarias} ejemplo(s) vistos de las personas seleccionadas</span>`
+    : '<span class="muted small">Primero selecciona a las personas.</span>';
   const ofi = S.oficial && !S.oficial.error ? S.oficial : null;
+  $('#caja-numero').hidden = prueba;
   $('#num-auto').hidden = !ofi; $('#num-manual').hidden = !!ofi;
-  if (ofi) {
+  if (ofi && !prueba) {
     const libre = sig !== null && sig >= ofi.siguiente;
     $('#confirmo-num').checked = libre;
     $('#num-auto').className = 'caja ' + (libre ? 'ok' : 'mal');
@@ -928,22 +982,33 @@ function actualizarPaso3() {
     $('#num-auto').innerHTML = libre
       ? `✓ <b>Número revisado en el Excel oficial</b> (hoy a las ${hora}): el último usado es el <b>${SERIE}${ofi.max}</b>, así que este número está libre. No tienes que abrir el Excel.`
       : `✕ <b>Ese número ya está usado en el Excel oficial.</b> El último usado es el ${SERIE}${ofi.max}: usa el <b>${Math.max(ofi.siguiente, S.maxEmitido + 1)}</b> o uno mayor.`;
-  } else {
+  } else if (!ofi) {
     $('#num-manual-motivo').innerHTML = S.oficial && S.oficial.error ? `No se pudo revisar el número automáticamente: ${esc(S.oficial.error)}.` : '';
   }
-  const numOk = $('#confirmo-num').checked;
-  const ok = listos > 0 && plantillasOk && sig !== null && muestras >= 3 && numOk && $('#confirmo').checked;
-  $('#btn-generar').disabled = !ok;
-  $('#btn-generar').textContent = listos ? `Crear ${listos} y descargar ZIP` : 'Crear y descargar ZIP';
-  const sp = $('#btn-generar-sp');
-  if (sp) { sp.disabled = !ok; sp.textContent = listos ? `Crear ${listos.toLocaleString('es-PE')} certificados` : 'Crear certificados'; }
+  const numOk = prueba || $('#confirmo-num').checked;
+  const ok = listos > 0 && plantillasOk && sig !== null && muestras >= necesarias && numOk && $('#confirmo').checked;
+  const etiqueta = prueba ? `Crear ${listos.toLocaleString('es-PE')} certificado(s) de PRUEBA` : listos === 1 ? 'Crear 1 certificado' : `Crear ${listos.toLocaleString('es-PE')} certificados`;
+  $('#btn-generar').disabled = !ok; $('#btn-generar').textContent = listos ? etiqueta + ' y descargar ZIP' : 'Crear y descargar ZIP';
+  const sp = $('#btn-generar-sp'); if (sp) { sp.disabled = !ok; sp.textContent = listos ? etiqueta : 'Crear certificados'; }
   $('#caja-plantillas').hidden = !!plantillasOk;
   $('#estado-plantillas').innerHTML = `<b>Falta la plantilla de ${S.plantillas.personas ? 'empresas' : 'personas'}.</b> Normalmente se lee sola de la carpeta 05_HERRAMIENTA; si no está ahí, elígela aquí.`;
-  $('#resumen-crear').innerHTML = listos ? `Se crearán <b>${listos.toLocaleString('es-PE')} certificados</b>${sig !== null ? `, del N.º <b>${sig}</b> al <b>${sig + listos - 1}</b>` : ''}.` : 'No hay donantes listos. Vuelve al paso 2.';
-  if (sig !== null && listos) $('#rango-numeros').textContent = `→ hasta el ${SERIE}${sig + listos - 1}`;
+  // Resumen previo a emitir: quiénes, cuánto, qué ejercicio, hasta qué fecha, y quiénes quedan fuera.
+  const P = params(); const total = selL.reduce((t, d) => t + d.total, 0);
+  const corte = selL.reduce((m, d) => Math.max(m, ...d.pagos.map((p) => fkey(p.f))), 0);
+  const fc = corte ? { y: Math.floor(corte / 10000), m: Math.floor(corte / 100) % 100, d: corte % 100 } : null;
+  const c = { REVISAR: 0, EMITIDO: 0, LISTO: 0 }; for (const d of S.donantes) c[d.estado]++;
+  const sinCorreo = selL.filter((d) => d.obsEnvio).length;
+  $('#resumen-crear').innerHTML = listos ? `${prueba ? '<span class="etq-prueba">PRUEBA</span> ' : ''}Se crearán <b>${listos.toLocaleString('es-PE')} certificado(s)</b>${!prueba && sig !== null ? `, del N.º <b>${sig}</b> al <b>${sig + listos - 1}</b>` : ''}, por un total de <b>${soles(total)}</b>.` : 'Todavía no has seleccionado a nadie. Vuelve al paso 2 y marca a las personas.';
+  $('#resumen-sel').innerHTML = listos ? `<table class="resumen"><tbody>
+      <tr><th>Ejercicio</th><td>${P.desde ? P.desde.y : '—'}</td><th>Período certificado</th><td>${P.desde ? ftexto(P.desde) : '—'} al ${P.hasta ? ftexto(P.hasta) : '—'}</td></tr>
+      <tr><th>Último pago incluido</th><td>${fc ? ftexto(fc) : '—'}</td><th>Fecha de emisión</th><td>${P.emision ? ftexto(P.emision) : '—'}</td></tr>
+      <tr><th>Quedan fuera</th><td colspan="3">${c.REVISAR.toLocaleString('es-PE')} observado(s) · ${c.EMITIDO.toLocaleString('es-PE')} con certificado ya emitido este ejercicio · ${(c.LISTO - listos).toLocaleString('es-PE')} elegible(s) no seleccionado(s)</td></tr>
+      ${sinCorreo ? `<tr><th>Sin correo</th><td colspan="3">${sinCorreo} de los seleccionados se emitirán pero <b>no se podrán enviar</b> hasta que tengan un correo válido (se pueden descargar).</td></tr>` : ''}
+    </tbody></table>` : '';
+  if (!prueba && sig !== null && listos) $('#rango-numeros').textContent = `→ hasta el ${SERIE}${sig + listos - 1}`;
   else $('#rango-numeros').textContent = '';
   $('#texto-confirmo-num').innerHTML = sig !== null ? `Revisé el Excel oficial: el N.º <b>${SERIE}${sig}</b> está libre (no tiene nombre en la hoja REPORTE).` : 'Escribe arriba el número del primer certificado.';
-  const motivo = !listos ? 'No hay donantes listos.' : !plantillasOk ? 'Falta una plantilla.' : sig === null ? 'Falta el número del primer certificado.' : muestras < 3 ? `Faltan ${3 - muestras} ejemplos por mirar (paso 2).` : !numOk ? 'Confirma el número en el Excel.' : !$('#confirmo').checked ? 'Marca la casilla de confirmación.' : '';
+  const motivo = !listos ? 'No hay personas seleccionadas.' : !plantillasOk ? 'Falta una plantilla.' : sig === null ? 'Falta el número del primer certificado.' : muestras < necesarias ? `Faltan ${necesarias - muestras} ejemplo(s) por mirar (paso 2).` : !numOk ? 'Confirma el número en el Excel.' : !$('#confirmo').checked ? 'Marca la casilla de confirmación.' : '';
   $('#motivo-3').textContent = motivo;
   if (typeof uxActualizar === 'function') uxActualizar();
 }
@@ -967,7 +1032,7 @@ async function verMuestra(i) {
     return;
   }
   try {
-    const bytes = await pdfCertificado(d, SERIE + 'MUESTRA', params(), await plantillaDe(d.tipo));
+    const bytes = await pdfCertificado(d, ($('#p-prueba').checked ? SERIE_PRUEBA : SERIE) + 'MUESTRA', params(), await plantillaDe(d.tipo), $('#p-prueba').checked);
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     const sinVisor = navigator.pdfViewerEnabled === false;
     $('#visor').hidden = sinVisor; $('#visor-alt').hidden = !sinVisor;
@@ -990,8 +1055,10 @@ const fechaIso = (f) => `${f.y}-${String(f.m).padStart(2, '0')}-${String(f.d).pa
 /* Crea todos los PDF y archivos de control de un lote (no descarga ni sube nada). */
 async function prepararLote() {
   const P = params();
-  const listos = S.donantes.filter((d) => d.incluir && d.estado === 'LISTO');
-  const n = siguienteNumero();
+  const listos = seleccionados();
+  const prueba = $('#p-prueba').checked;
+  const n = prueba ? 1 : siguienteNumero();
+  const serie = prueba ? SERIE_PRUEBA : SERIE;
   const plant = { personas: await plantillaDe('personas'), empresas: S.plantillas.empresas ? await plantillaDe('empresas') : null };
   const manifiesto = [['numero_certificado', 'tipo', 'documento', 'nombre', 'correo', 'periodo_desde', 'periodo_hasta', 'cantidad_pagos', 'monto_total', 'moneda', 'archivo', 'fecha_emision', 'plataformas']];
   const sustento = [['numero_certificado', 'documento', 'plataforma', 'id_pago', 'fecha_pago', 'monto', 'estado_original', 'archivo_origen']];
@@ -1000,9 +1067,9 @@ async function prepararLote() {
   $('#progreso').hidden = false;
   for (let k = 0; k < listos.length; k++) {
     const d = listos[k];
-    const num = SERIE + (n + k);
+    const num = serie + (n + k);
     const archivo = $('#p-docnombre').checked ? `CERTIFICADO DE DONACIÓN - ${num} - ${d.doc}.pdf` : `CERTIFICADO DE DONACIÓN - ${num}.pdf`;
-    const bytes = await pdfCertificado(d, num, P, plant[d.tipo]);
+    const bytes = await pdfCertificado(d, num, P, plant[d.tipo], prueba);
     pdfs.push({ archivo, bytes, num, d });
     manifiesto.push([num, d.tipo === 'empresas' ? 'EMPRESA' : 'PERSONA', d.doc, d.nombre, d.correo, fechaIso(P.desde), fechaIso(P.hasta), d.pagos.length, d.total.toFixed(2), 'PEN', archivo, fechaIso(P.emision), d.plataformas]);
     for (const p of d.pagos) sustento.push([num, d.doc, p.plataforma, p.id, fechaIso(p.f), p.monto.toFixed(2), p.estado, p.archivo]);
@@ -1020,7 +1087,7 @@ async function prepararLote() {
     }
   }
   const marca = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-  const nombreLote = `lote_${marca}_${n}-${n + listos.length - 1}`;
+  const nombreLote = `lote_${prueba ? 'PRUEBA_' : ''}${marca}_${n}-${n + listos.length - 1}`;
   const control = {
     'manifiesto_envio.csv': csv(manifiesto),
     'sustento_pagos.csv': csv(sustento),
@@ -1029,15 +1096,19 @@ async function prepararLote() {
       `1. filas_para_REPORTE.txt: pegar en la hoja REPORTE del libro oficial, columna B de la fila del número ${SERIE}${n}.\r\n` +
       `2. manifiesto_envio.csv: lista para el envío de correos.\r\n3. sustento_pagos.csv: qué pagos respaldan cada certificado.\r\n`,
   };
-  return { listos, n, pdfs, control, nombreLote, manifiesto, reporte };
+  if (prueba) control['PRUEBA.txt'] = 'LOTE DE PRUEBA: certificados sin valor oficial. No cuenta para la numeración ni bloquea donantes.\r\n';
+  return { listos, n, pdfs, control, nombreLote, manifiesto, reporte, prueba };
 }
 
 /* Después de generar: bloquear a esos donantes y avanzar la numeración. */
 function cerrarLote(L) {
-  L.listos.forEach((d, k) => { d.emitido = SERIE + (L.n + k); S.emitidos.set(d.doc, d.emitido); d.incluir = false; validar(d); });
+  if (L.prueba) L.listos.forEach((d) => { d.sel = false; });
+  else {
+    L.listos.forEach((d, k) => { d.emitido = SERIE + (L.n + k); S.emitidos.set(claveEm(d.doc, d.ejercicio), d.emitido); d.sel = false; validar(d); });
+    $('#p-numero').value = String(L.n + L.listos.length);
+  }
   $('#confirmo').checked = false; $('#confirmo-num').checked = false;
   S.muestrasVistas.clear();
-  $('#p-numero').value = String(L.n + L.listos.length);
   guardarAjustes();
   pintarRevision();
 }
@@ -1075,8 +1146,7 @@ async function cargarPlantilla(file, tipo) {
   const pdf = await PDFDocument.load(bytes);
   const p = pdf.getPage(0); const { width, height } = p.getSize();
   if (Math.abs(width - PAGE_W) > 2 || Math.abs(height - PAGE_H) > 2) throw new Error('La plantilla no tiene tamaño A4.');
-  S.plantillas[tipo] = bytes;
-  try { localStorage.setItem('cd_plantilla_' + tipo, b64(bytes)); } catch (e) { aviso('No se pudo recordar la plantilla en este navegador; habrá que cargarla otra vez la próxima vez.', 'warn'); }
+  S.plantillas[tipo] = bytes; // solo en memoria: la plantilla firmada no se guarda en el navegador
 }
 
 /* ------------------------------------------------------------------ inicio */
@@ -1086,7 +1156,7 @@ async function iniciar() {
   try {
     const a = JSON.parse(localStorage.getItem('cd_ajustes') || '{}');
     for (const [k, v] of Object.entries(a)) if ($('#' + k) && v) $('#' + k).value = v;
-    for (const t of ['personas', 'empresas']) { const s = localStorage.getItem('cd_plantilla_' + t); if (s) S.plantillas[t] = deb64(s); }
+    for (const t of ['personas', 'empresas']) localStorage.removeItem('cd_plantilla_' + t); // versiones anteriores las guardaban
   } catch (e) { /* sin almacenamiento */ }
   const tmp = await PDFDocument.create();
   S.metric = await tmp.embedFont(StandardFonts.Helvetica);
@@ -1116,7 +1186,7 @@ async function iniciar() {
 
   $('#btn-revisar').addEventListener('click', () => {
     consolidar();
-    $('#filtro').value = S.donantes.some((d) => d.incluir && d.estado === 'REVISAR') ? 'REVISAR' : 'LISTO';
+    $('#filtro').value = 'LISTO';
     S.pagina = 0;
     pintarRevision();
     irA(2);
@@ -1128,13 +1198,26 @@ async function iniciar() {
   $('#tabla-donantes').addEventListener('change', (e) => {
     const i = e.target.dataset.i; if (i === undefined) return;
     const d = S.donantes[+i];
-    if (e.target.classList.contains('ed-incluir')) d.incluir = e.target.checked;
+    if (e.target.classList.contains('ed-sel')) d.sel = e.target.checked && d.estado === 'LISTO';
     if (e.target.classList.contains('ed-nombre')) { d.nombre = limpiar(e.target.value); d.editadoNombre = true; }
     if (e.target.classList.contains('ed-correo') || e.target.classList.contains('ed-correo-sel')) { d.correo = limpiar(e.target.value).toLowerCase(); d.editadoCorreo = !!d.correo; }
     if (e.target.classList.contains('ed-dir')) d.direccion = limpiar(e.target.value);
     validar(d); pintarRevision();
   });
   $('#tabla-donantes').addEventListener('click', (e) => { if (e.target.classList.contains('ver')) verMuestra(+e.target.dataset.i); });
+  $('#barra-sel').addEventListener('click', (e) => {
+    const id = e.target.id;
+    if (id === 'sel-filtrados') filtrados().forEach((d) => { if (d.estado === 'LISTO') d.sel = true; });
+    else if (id === 'sel-ninguno') S.donantes.forEach((d) => { d.sel = false; });
+    else if (id === 'sel-campana') {
+      const el = S.donantes.filter((d) => d.estado === 'LISTO'); const tot = el.reduce((t, d) => t + d.total, 0);
+      const obs = S.donantes.filter((d) => d.estado === 'REVISAR').length;
+      if (!confirm(`CAMPAÑA ANUAL ${ejercicioActual()}\n\nSe seleccionarán las ${el.length} personas elegibles (${soles(tot)}).\n${obs} observada(s) quedan fuera hasta que se corrijan.\n\nTodavía no se crea nada: después revisarás los ejemplos y confirmarás. ¿Seleccionar a todos los elegibles?`)) return;
+      el.forEach((d) => { d.sel = true; });
+    } else return;
+    pintarRevision();
+  });
+  $('#p-prueba').addEventListener('change', actualizarPaso3);
   $('#cerrar-modal').addEventListener('click', () => { $('#modal').hidden = true; });
   for (const id of ['p-desde', 'p-hasta', 'p-concepto', 'p-ciudad', 'p-inmob', 'p-numero', 'p-emision']) $('#' + id).addEventListener('change', () => {
     guardarAjustes();
@@ -1362,6 +1445,7 @@ async function leerExcelOficial() {
   const cNum = cab.indexOf('numero de certificado');
   const cNom = cab.findIndex((c) => c.startsWith('senor(es)') || c.includes('razon social'));
   const cDoc = cab.findIndex((c) => c.startsWith('dni'));
+  const cFecha = cab.lastIndexOf('fecha');
   let max = 0, usados = 0;
   for (let k = fc + 1; k < h.filas.length; k++) {
     const f = h.filas[k]; const num = limpiar(f[cNum]);
@@ -1369,7 +1453,7 @@ async function leerExcelOficial() {
     usados++;
     const n = parseInt(num.slice(SERIE.length), 10); if (n > max) max = n;
     const doc = cDoc >= 0 ? normDoc(f[cDoc]) : '';
-    if (doc && !S.emitidos.has(doc)) { const l = S.previos.get(doc) || []; if (!l.includes(num)) l.push(num); S.previos.set(doc, l); }
+    if (doc) agregarPrevio(doc, num, cFecha >= 0 ? anioDe(f[cFecha]) : 0);
   }
   return { max, siguiente: max + 1, usados, nombre: meta.name, webUrl: meta.webUrl, leido: new Date() };
 }
@@ -1390,6 +1474,64 @@ async function anotarEmitidos(L) {
   }
   for (let k = desde; k < filas.length; k += 100) await graph('POST', `${base}/rows`, { values: filas.slice(k, k + 100) });
   return item;
+}
+
+/* ------------------------------------------------------------ recuperación de lotes */
+// Números ya anotados en Emitidos (para detectar lotes que quedaron sin anotar).
+async function leerEmitidos() {
+  let item;
+  try { item = await graph('GET', rutaDrive(RUTAS.emitidos)); } catch (e) { if (e.status === 404) { M.emitidosNums = new Set(); return; } throw e; }
+  const base = `${M.driveBase}/items/${item.id}/workbook/tables/Emitidos`;
+  const nums = new Set();
+  for (let salto = 0; ; salto += 500) {
+    const v = (await graph('GET', `${base}/rows?$top=500&$skip=${salto}`)).value || [];
+    for (const r of v) { const n = limpiar(r.values[0][1]); if (n) nums.add(n); }
+    if (v.length < 500) break;
+  }
+  M.emitidosNums = nums;
+}
+const sinAnotar = (l) => (!l.prueba && M.emitidosNums ? l.filas.filter((f) => !M.emitidosNums.has(f.numero_certificado)) : []);
+
+// Lote incompleto (se cortó la subida): genera SOLO los PDF que faltan, con los MISMOS números, si los montos no cambiaron.
+async function completarLote(nombre) {
+  const lote = M.lotes.find((l) => l.nombre === nombre);
+  if (!S.donantes.length) consolidar();
+  const problemas = []; let hechos = 0;
+  for (const f of lote.faltan) {
+    const d = S.donantes.find((x) => x.doc === normDoc(f.documento));
+    if (!d) { problemas.push(`${f.numero_certificado}: no se encontraron sus pagos en los reportes cargados`); continue; }
+    if (Math.abs(d.total - Number(f.monto_total)) > 0.005) { problemas.push(`${f.numero_certificado}: el monto cambió (${f.monto_total} → ${d.total.toFixed(2)}); revisar con Contabilidad`); continue; }
+    const P = params(); P.emision = fecha(f.fecha_emision) || P.emision;
+    const bytes = await pdfCertificado(d, f.numero_certificado, P, await plantillaDe(d.tipo), lote.prueba);
+    try { await subir(`${lote.rel}/certificados/${f.archivo}`, bytes); hechos++; } catch (e) { if (e.status !== 409) throw e; hechos++; }
+  }
+  await leerLotes(); pintarLotes();
+  if (problemas.length) aviso(`Se completaron ${hechos}. No se pudieron completar ${problemas.length}: ${problemas.join(' · ')}`, 'warn');
+  else aviso(`Lote completo: se generaron los ${hechos} PDF que faltaban, con sus mismos números.`, 'ok');
+}
+
+// Lote que no quedó anotado en Emitidos: se anota desde su propio archivo filas_para_REPORTE.txt (sin duplicar).
+async function anotarPendientes(nombre) {
+  const lote = M.lotes.find((l) => l.nombre === nombre);
+  if (!lote.reporteItem) throw new Error('el lote no tiene el archivo filas_para_REPORTE.txt');
+  const texto = await decodificar(await descargar(lote.reporteItem));
+  const faltan = new Set(sinAnotar(lote).map((f) => f.numero_certificado));
+  const reporte = texto.split(/\r?\n/).filter(Boolean).map((l) => l.split('\t')).filter((r) => faltan.has(r[1]));
+  if (!reporte.length) { aviso('No había nada pendiente de anotar.', 'info'); return; }
+  await anotarEmitidos({ reporte, nombreLote: lote.nombre });
+  reporte.forEach((r) => M.emitidosNums.add(r[1]));
+  pintarLotes();
+  aviso(`Se anotaron ${reporte.length} certificado(s) en Emitidos.`, 'ok');
+}
+
+// Marca un lote existente como PRUEBA (sube PRUEBA.txt; no borra nada). Para lotes creados con datos ficticios.
+async function marcarPrueba(nombre) {
+  const lote = M.lotes.find((l) => l.nombre === nombre);
+  const r = rangoLote(lote);
+  if (!confirm(`¿Marcar el lote N.º ${r.desde} al ${r.hasta} como PRUEBA?\n\nHazlo SOLO si se creó con datos ficticios. Esos números dejarán de contar para la numeración y esas personas dejarán de estar bloqueadas. No se borra ningún archivo.`)) return;
+  await subir(`${lote.rel}/PRUEBA.txt`, new TextEncoder().encode(`Marcado como lote de prueba el ${new Date().toLocaleString('es-PE')} por ${(M.yo && (M.yo.mail || M.yo.displayName)) || ''}.\r\n`));
+  aviso('Lote marcado como prueba. Volviendo a leer la carpeta…', 'ok');
+  setTimeout(() => location.reload(), 1200);
 }
 
 /* ------------------------------------------------------------ preparar la carpeta (estructura fija) */
@@ -1433,7 +1575,7 @@ async function actualizarDesdeSharePoint() {
     let n = 0;
     for (const g of grupos) {
       for (const it of await listarTodo(g)) {
-        if (/^~\$/.test(it.name) || /Registro certificados 2026\.xlsx$/i.test(it.name)) continue;
+        if (/^~\$/.test(it.name) || /^(Registro|Emitidos) certificados \d{4}\.xlsx$/i.test(it.name)) continue;
         if (g === RUTAS.herramienta && !/^plantilla_(personas|empresas)\.pdf$/i.test(it.name)) continue;
         if (!/\.(csv|xlsx|xlsm|pdf)$/i.test(it.name)) continue;
         if (S.archivos.some((a) => a.ruta === it.rel)) continue;
@@ -1446,6 +1588,7 @@ async function actualizarDesdeSharePoint() {
     }
     await leerLotes();
     await abrirRegistro();
+    try { await leerEmitidos(); } catch (e) { M.emitidosNums = null; }
     try { S.oficial = await leerExcelOficial(); } catch (e) { S.oficial = { error: e.message }; }
     M.leido = true;
   } catch (e) {
@@ -1469,26 +1612,31 @@ async function leerLotes() {
     const texto = await decodificar(await descargar(man));
     const filas = [];
     let cab = null;
-    recorrerCSV(texto, (r) => { if (!cab) { cab = r.map(sinTildes); return; } filas.push(Object.fromEntries(cab.map((k, i) => [k, limpiar(r[i])]))); });
-    for (const f of filas) {
-      S.emitidos.set(normDoc(f.documento), f.numero_certificado);
+    recorrerCSV(texto, (r) => { if (!cab) { cab = r.map(sinTildes); return; } if (r.some((x) => limpiar(x))) filas.push(Object.fromEntries(cab.map((k, i) => [k, limpiar(r[i])]))); });
+    // Un lote de prueba (marca PRUEBA.txt o nombre lote_PRUEBA_) nunca cuenta para la numeración ni bloquea donantes.
+    const prueba = /_PRUEBA_/i.test(c.name) || hijos.some((h) => h.name === 'PRUEBA.txt');
+    const ejercicio = filas.length ? anioDe(filas[0].periodo_desde) : 0;
+    if (!prueba) for (const f of filas) {
+      S.emitidos.set(claveEm(normDoc(f.documento), anioDe(f.periodo_desde)), f.numero_certificado);
       if (f.numero_certificado.startsWith(SERIE)) { const k = parseInt(f.numero_certificado.slice(SERIE.length), 10); if (k > S.maxEmitido) S.maxEmitido = k; }
     }
     const pdfs = new Map((await listar(c.rel + '/certificados')).map((h) => [h.name, h]));
-    M.lotes.push({ nombre: c.name, rel: c.rel, filas, pdfs });
+    const faltan = filas.filter((f) => !pdfs.has(f.archivo));
+    M.lotes.push({ nombre: c.name, rel: c.rel, filas, pdfs, prueba, ejercicio, faltan, reporteItem: hijos.find((h) => h.name === 'filas_para_REPORTE.txt') || null });
   }
 }
 
 /* ------------------------------------------------------------ generar y guardar en SharePoint */
 async function generarEnSharePoint() {
   await sitio();
-  if (S.oficial && !S.oficial.error) {
+  const esPrueba = $('#p-prueba').checked;
+  if (!esPrueba && S.oficial && !S.oficial.error) {
     const o = await leerExcelOficial();
     S.oficial = o;
     if (siguienteNumero() < o.siguiente) {
       $('#p-numero').value = String(Math.max(o.siguiente, S.maxEmitido + 1));
       actualizarPaso3();
-      throw new Error(`Mientras tanto se emitió el N.º ${SERIE}${o.max} en el Excel oficial. Actualicé el número a ${$('#p-numero').value}: revísalo y vuelve a pulsar Crear.`);
+      const e = new Error(`Mientras tanto se emitió el N.º ${SERIE}${o.max} en el Excel oficial. Actualicé el número a ${$('#p-numero').value}: revísalo y vuelve a pulsar Crear. No se creó nada.`); e.cambioNumero = true; throw e;
     }
   }
   const L = await prepararLote();
@@ -1503,14 +1651,17 @@ async function generarEnSharePoint() {
   }
   cerrarLote(L);
   let anotado = true;
-  try { await anotarEmitidos(L); } catch (e) { anotado = false; aviso('Los certificados se crearon, pero no se pudieron anotar en "Emitidos": ' + e.message + ' Usa el botón "Descargar filas".', 'warn'); }
-  $('#post-anotado').hidden = !anotado; $('#post-manual').hidden = anotado;
+  if (!L.prueba) {
+    try { await anotarEmitidos(L); L.listos.forEach((d, k) => M.emitidosNums && M.emitidosNums.add(SERIE + (L.n + k))); }
+    catch (e) { anotado = false; aviso('Los certificados se crearon, pero no se pudieron anotar en "Emitidos": ' + e.message + ' Puedes anotarlos después desde el paso 4 ("Anotar en Emitidos").', 'warn'); }
+  }
+  $('#post-anotado').hidden = !anotado || L.prueba; $('#post-manual').hidden = anotado || L.prueba; $('#post-prueba').hidden = !L.prueba;
   await leerLotes();
   if (!M.registro) await abrirRegistro();
   pintarLotes();
   $('#progreso').hidden = true;
   M.ultimoLote = L;
-  $('#post-crear-titulo').textContent = `Listo: ${L.listos.length.toLocaleString('es-PE')} certificados creados (N.º ${L.n} al ${L.n + L.listos.length - 1})`;
+  $('#post-crear-titulo').textContent = L.prueba ? `Listo: ${L.listos.length} certificado(s) de PRUEBA creados (sin valor oficial)` : `Listo: ${L.listos.length.toLocaleString('es-PE')} certificado(s) creado(s) (N.º ${L.n} al ${L.n + L.listos.length - 1})`;
   $('#post-crear-num').textContent = SERIE + L.n;
   $('#post-crear').hidden = false;
 }
@@ -1518,19 +1669,20 @@ async function generarEnSharePoint() {
 /* ------------------------------------------------------------ envío */
 function pendientesDe(lote) {
   const reg = M.registro ? M.registro.porNumero : new Map();
-  const pend = [], inciertos = [], enviados = [];
+  const pend = [], inciertos = [], enviados = [], sinCorreo = [];
   for (const f of lote.filas) {
     const r = reg.get(f.numero_certificado);
     if (r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO')) enviados.push(f);
     else if (r && r.estado === 'ENVIANDO') inciertos.push(f);
+    else if (!correoValido(f.correo)) sinCorreo.push(f);
     else pend.push(f);
   }
-  return { pend, inciertos, enviados };
+  return { pend, inciertos, enviados, sinCorreo };
 }
 
 function cuerpoCorreo(f) {
   const nombre = esc(f.nombre);
-  const anio = (f.periodo_desde || '').slice(0, 4) || '2026';
+  const anio = (f.periodo_desde || '').slice(0, 4) || String(ejercicioActual());
   return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1d2030;max-width:600px">
 <p>Estimado/a ${nombre}:</p>
 <p>Recibe un cordial saludo del equipo de Crea+.</p>
@@ -1545,6 +1697,8 @@ const PRUEBA_MAX = 3;
 async function enviarLote(nombreLote, prueba) {
   if (M.enviando) return;
   const lote = M.lotes.find((l) => l.nombre === nombreLote);
+  if (!prueba && lote.prueba) { aviso('Este es un lote de PRUEBA: no se puede enviar a donantes.', 'error'); return; }
+  if (lote.faltan.length) { aviso('Este lote está incompleto: primero pulsa "Completar lote".', 'error'); return; }
   await abrirRegistro();
   let { pend, inciertos } = pendientesDe(lote);
   if (!pend.length) { aviso('Ya se enviaron todos los certificados de este grupo.', 'info'); return; }
@@ -1571,7 +1725,7 @@ async function enviarLote(nombreLote, prueba) {
       if (!prueba) idx = await registrar({ ...base, estado: 'ENVIANDO' }); // reserva antes de enviar
       await graph('POST', `/users/${encodeURIComponent(M.cfg.buzon)}/sendMail`, {
         message: {
-          subject: `${prueba ? '[PRUEBA] ' : ''}Crea+ | Tu certificado de donación ${(f.periodo_desde || '2026').slice(0, 4)} N.º ${f.numero_certificado}`,
+          subject: `${prueba ? '[PRUEBA] ' : ''}Crea+ | Tu certificado de donación ${(f.periodo_desde || String(ejercicioActual())).slice(0, 4)} N.º ${f.numero_certificado}`,
           body: { contentType: 'HTML', content: cuerpoCorreo(f) },
           toRecipients: [{ emailAddress: { address: prueba ? destinoPrueba : f.correo } }],
           attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: f.archivo, contentType: 'application/pdf', contentBytes: b64(bytes) }],
@@ -1609,6 +1763,7 @@ async function reenviar(nombreLote, numero, correo) {
   const lote = M.lotes.find((l) => l.nombre === nombreLote);
   const f = lote && lote.filas.find((x) => x.numero_certificado === numero);
   if (!f) throw new Error('No se encontró ese certificado.');
+  if (lote.prueba) { aviso('Ese certificado es de un lote de PRUEBA: no se envía a donantes.', 'error'); return; }
   correo = limpiar(correo).toLowerCase();
   if (!correoValido(correo)) { aviso('Ese correo no parece válido. Revísalo.', 'warn'); return; }
   if (!confirm(`Se reenviará el certificado N.º ${numero} de ${f.nombre} a ${correo}. ¿Continuar?`)) return;
@@ -1620,7 +1775,7 @@ async function reenviar(nombreLote, numero, correo) {
     const bytes = await descargar(it);
     await graph('POST', `/users/${encodeURIComponent(M.cfg.buzon)}/sendMail`, {
       message: {
-        subject: `Crea+ | Tu certificado de donación ${(f.periodo_desde || '2026').slice(0, 4)} N.º ${f.numero_certificado}`,
+        subject: `${lote.prueba ? '[PRUEBA] ' : ''}Crea+ | Tu certificado de donación ${(f.periodo_desde || String(ejercicioActual())).slice(0, 4)} N.º ${f.numero_certificado}`,
         body: { contentType: 'HTML', content: cuerpoCorreo(f) },
         toRecipients: [{ emailAddress: { address: correo } }],
         attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: f.archivo, contentType: 'application/pdf', contentBytes: b64(bytes) }],
@@ -1680,22 +1835,31 @@ function pintarLotes() {
   if (!caja) return;
   if (!M.lotes.length) { caja.innerHTML = '<p class="caja info">Todavía no hay certificados creados. Créalos en el paso 3.</p>'; return; }
   const pruebas = M.registro ? M.registro.pruebaLotes : new Set();
-  const orden = [...M.lotes].sort((a, b) => pendientesDe(b).pend.length - pendientesDe(a).pend.length || b.nombre.localeCompare(a.nombre));
+  const peso = (l) => (l.prueba ? -1e6 : 0) + l.faltan.length * 1000 + pendientesDe(l).pend.length;
+  const orden = [...M.lotes].sort((a, b) => peso(b) - peso(a) || b.nombre.localeCompare(a.nombre));
   caja.innerHTML = orden.map((l) => {
-    const p = pendientesDe(l); const r = rangoLote(l);
+    const p = pendientesDe(l); const r = rangoLote(l); const n = esc(l.nombre);
     const probado = pruebas.has(l.nombre) || M.probados.has(l.nombre);
-    const titulo = `<h3>Certificados N.º ${r.desde} al ${r.hasta}</h3><p class="muted small" style="margin:0">${l.filas.length.toLocaleString('es-PE')} certificados · creados el ${r.fecha}</p>`;
+    const sa = sinAnotar(l);
+    const titulo = `<h3>${l.prueba ? '<span class="etq-prueba">PRUEBA</span> ' : ''}Certificados N.º ${r.desde} al ${r.hasta}</h3><p class="muted small" style="margin:0">${l.filas.length.toLocaleString('es-PE')} certificado(s)${l.ejercicio ? ` · ejercicio ${l.ejercicio}` : ''} · creados el ${r.fecha}${l.prueba ? ' · sin valor oficial: no cuenta para la numeración ni bloquea a nadie' : ''}</p>`;
+    const avisos = [];
+    if (l.faltan.length) avisos.push(`<div class="caja mal"><b>Lote incompleto:</b> faltan ${l.faltan.length} PDF (la subida se cortó). No se puede enviar hasta completarlo. <button class="sec completar-lote" data-l="${n}">Completar lote</button></div>`);
+    if (sa.length) avisos.push(`<div class="caja warn"><b>${sa.length} certificado(s) no están anotados en Emitidos</b> (Contabilidad no los verá). <button class="sec anotar-lote" data-l="${n}">Anotar en Emitidos</button></div>`);
+    if (p.sinCorreo.length) avisos.push(`<div class="caja info">${p.sinCorreo.length} certificado(s) sin correo válido: no se envían. Puedes descargarlos o, cuando tengas el correo, enviarlos desde "¿Un donante dice que no le llegó?".</div>`);
+    const marcar = l.prueba ? '' : `<button class="link marcar-prueba" data-l="${n}">Marcar como lote de prueba</button>`;
     if (!p.pend.length) {
-      return `<div class="lote">${titulo}<p class="caja ok" style="margin-bottom:0">✓ Todos enviados (${p.enviados.length.toLocaleString('es-PE')}).${p.inciertos.length ? ` ${p.inciertos.length} en duda: revisa Elementos enviados.` : ''}</p></div>`;
+      return `<div class="lote">${titulo}${avisos.join('')}<p class="caja ok" style="margin-bottom:0">✓ ${l.prueba ? 'Lote de prueba.' : `Enviados: ${p.enviados.length.toLocaleString('es-PE')}.`}${p.inciertos.length ? ` ${p.inciertos.length} en duda: revisa Elementos enviados.` : ''}</p>${marcar}</div>`;
     }
-    return `<div class="lote">${titulo}
+    const bloqueado = l.faltan.length > 0;
+    const mPrueba = Math.min(PRUEBA_MAX, p.pend.length);
+    return `<div class="lote">${titulo}${avisos.join('')}
       <p style="margin:10px 0 0"><b>${p.enviados.length.toLocaleString('es-PE')}</b> enviados · <b>${p.pend.length.toLocaleString('es-PE')}</b> por enviar${p.inciertos.length ? ` · <b>${p.inciertos.length}</b> en duda` : ''}</p>
       <div class="etapas">
-        <div class="etapa ${probado ? 'hecha' : ''}"><h4>${probado ? '✓ ' : ''}a) Envíate una prueba</h4><p>Te llegan ${Math.min(PRUEBA_MAX, p.pend.length)} correos de ejemplo a ti. Revisa que el PDF se abra y que todo esté bien.</p>
-          <button class="sec enviar-prueba" data-l="${esc(l.nombre)}">Enviarme ${Math.min(PRUEBA_MAX, p.pend.length)} de prueba</button></div>
-        <div class="etapa"><h4>b) Envía a los donantes</h4><p>${probado ? 'Cuando hayas revisado la prueba en tu correo.' : 'Se activa después de la prueba.'}</p>
-          <button class="enviar-lote" data-l="${esc(l.nombre)}" ${probado ? '' : 'disabled'}>Enviar a ${p.pend.length.toLocaleString('es-PE')} donantes</button></div>
-      </div></div>`;
+        <div class="etapa ${probado ? 'hecha' : ''}"><h4>${probado ? '✓ ' : ''}a) Envíate una prueba</h4><p>Te llega${mPrueba > 1 ? 'n' : ''} ${mPrueba} correo(s) de ejemplo a ti. Revisa que el PDF se abra y que todo esté bien.</p>
+          <button class="sec enviar-prueba" data-l="${n}" ${bloqueado ? 'disabled' : ''}>Enviarme ${mPrueba} de prueba</button></div>
+        ${l.prueba ? '<div class="etapa"><h4>b) Envío a donantes</h4><p>No disponible: es un lote de prueba.</p></div>' : `<div class="etapa"><h4>b) Envía a los donantes</h4><p>${probado ? 'Cuando hayas revisado la prueba en tu correo.' : 'Se activa después de la prueba.'}</p>
+          <button class="enviar-lote" data-l="${n}" ${probado && !bloqueado ? '' : 'disabled'}>Enviar a ${p.pend.length.toLocaleString('es-PE')} donante(s)</button></div>`}
+      </div>${marcar}</div>`;
   }).join('');
 }
 
@@ -1717,7 +1881,7 @@ async function iniciarM365() {
   });
   $('#btn-generar-sp').addEventListener('click', async () => {
     $('#btn-generar-sp').disabled = true;
-    try { await generarEnSharePoint(); } catch (e) { aviso('No se pudieron guardar los certificados en SharePoint: ' + e.message, 'error'); }
+    try { await generarEnSharePoint(); } catch (e) { $('#progreso').hidden = true; aviso(e.cambioNumero ? e.message : 'No se pudieron guardar los certificados en SharePoint: ' + e.message + ' Si el lote quedó a medias, en el paso 4 aparecerá "Completar lote".', e.cambioNumero ? 'warn' : 'error'); if (!e.cambioNumero) { try { await leerLotes(); pintarLotes(); } catch (e2) { /* se verá al volver a leer la carpeta */ } } }
     actualizarPaso3();
   });
   $('#btn-descargar-filas').addEventListener('click', () => {
@@ -1728,6 +1892,16 @@ async function iniciarM365() {
     document.body.appendChild(a); a.click(); a.remove();
   });
   $('#lista-lotes').addEventListener('click', async (e) => {
+    const r = e.target.closest('.completar-lote, .anotar-lote, .marcar-prueba');
+    if (r) {
+      r.disabled = true;
+      try {
+        if (r.classList.contains('completar-lote')) await completarLote(r.dataset.l);
+        else if (r.classList.contains('anotar-lote')) await anotarPendientes(r.dataset.l);
+        else await marcarPrueba(r.dataset.l);
+      } catch (err) { aviso('No se pudo completar la acción: ' + err.message, 'error'); }
+      r.disabled = false; return;
+    }
     const b = e.target.closest('.enviar-lote, .enviar-prueba'); if (!b) return;
     const prueba = b.classList.contains('enviar-prueba');
     b.disabled = true;
@@ -1817,12 +1991,19 @@ function pintarEstado1() {
   it.push(S.plantillas.personas
     ? ['ok', 'Plantilla oficial lista', 'El certificado se arma sobre el formato oficial de Crea+.']
     : ['mal', 'Falta la plantilla del certificado', 'Debe estar en <b>05_HERRAMIENTA</b> con el nombre <b>plantilla_personas.pdf</b>.']);
-  if (S.emitidos.size) it.push(['info', `${S.emitidos.size.toLocaleString('es-PE')} personas ya tienen su certificado de este año`, 'No se les volverá a crear.']);
+  const yaEm = [...S.emitidos.keys()].filter((k) => k.endsWith('|' + c.anio)).length;
+  if (yaEm) it.push(['info', `${yaEm.toLocaleString('es-PE')} personas ya tienen su certificado de ${c.anio}`, 'No se les volverá a crear para este ejercicio.']);
   const raros = S.archivos.filter((a) => a.tipo === 'DESCONOCIDO');
   if (raros.length) it.push(['mal', `${raros.length} archivo(s) no se reconocieron y no se usan`, raros.map((a) => esc(a.nombre)).join(', ')]);
   if (enSesion() && M.lotes) {
-    const pend = M.lotes.reduce((s, l) => s + pendientesDe(l).pend.length, 0);
-    if (pend) it.push(['warn', `Hay ${pend.toLocaleString('es-PE')} certificados ya creados que faltan enviar`, '<button class="sec" data-ir="4" style="margin-top:6px">Ir a enviarlos</button>']);
+    const oficiales = M.lotes.filter((l) => !l.prueba);
+    const incompletos = oficiales.filter((l) => l.faltan.length).length;
+    const sinAn = oficiales.reduce((t, l) => t + sinAnotar(l).length, 0);
+    const pend = oficiales.reduce((t, l) => t + pendientesDe(l).pend.length, 0);
+    const ir = (txt) => `<button class="sec" data-ir="4" style="margin-top:6px">${txt}</button>`;
+    if (incompletos) it.push(['mal', `${incompletos} lote(s) quedaron incompletos`, 'La subida se cortó y faltan PDF. ' + ir('Completarlos')]);
+    if (sinAn) it.push(['warn', `${sinAn} certificado(s) no están anotados en Emitidos`, 'Contabilidad no los verá hasta anotarlos. ' + ir('Anotarlos')]);
+    if (pend) it.push(['warn', `Hay ${pend.toLocaleString('es-PE')} certificados ya creados que faltan enviar`, ir('Ir a enviarlos')]);
   }
   const ico = { ok: '✓', warn: '!', mal: '✕', info: 'i' };
   $('#estado-general').innerHTML = it.map(([t, tit, det]) => `<li><span class="ico ${t}">${ico[t]}</span><div><b>${tit}</b><div class="det">${det}</div></div></li>`).join('');
@@ -1836,12 +2017,14 @@ function uxActualizar() {
     b.classList.toggle('hecho', k !== U.paso && pasoPermitido(k));
     b.querySelector('.n').textContent = k !== U.paso && k < U.max ? '✓' : k;
   }
-  const listos = S.donantes.filter((d) => d.incluir && d.estado === 'LISTO').length;
-  const muestras = S.muestrasVistas.size;
-  const ok2 = listos > 0 && muestras >= 3;
+  const listos = seleccionados().length;
+  const nec = muestrasNecesarias(); const hechas = Math.min(muestrasHechas(), nec);
+  const ok2 = listos > 0 && hechas >= nec;
   $('#btn-a-paso3').disabled = !ok2;
-  $('#motivo-2').textContent = !listos ? 'No hay donantes listos.' : muestras < 3 ? `Mira ${3 - muestras} ejemplo(s) más.` : '';
-  $('#btn-muestra').textContent = muestras ? 'Ver otro ejemplo' : 'Ver un ejemplo';
+  $('#motivo-2').textContent = !listos ? 'Selecciona al menos a una persona.' : hechas < nec ? `Mira ${nec - hechas} ejemplo(s) más de los seleccionados.` : '';
+  $('#btn-muestra').textContent = hechas ? 'Ver otro ejemplo' : 'Ver un ejemplo';
+  $('#btn-muestra').disabled = !listos;
+  $('#subtitulo').textContent = `Ejercicio ${ejercicioActual()}`;
   const creado = !$('#post-crear').hidden;
   $('#btn-a-paso4').hidden = !creado;
   $('#form-crear').hidden = creado;
@@ -1872,7 +2055,8 @@ function uxIniciar() {
   $('#btn-a-paso3').addEventListener('click', () => { $('#post-crear').hidden = true; actualizarPaso3(); irA(3); });
   $('#btn-a-paso4').addEventListener('click', () => irA(4));
   $('#btn-muestra').addEventListener('click', () => {
-    const listos = S.donantes.map((d, i) => [d, i]).filter(([d]) => d.incluir && d.estado === 'LISTO');
+    const listos = S.donantes.map((d, i) => [d, i]).filter(([d]) => d.sel && d.estado === 'LISTO');
+    if (!listos.length) { aviso('Primero selecciona a las personas a las que quieres emitir.', 'warn'); return; }
     const nuevos = listos.filter(([d]) => !S.muestrasVistas.has(d.doc));
     const pool = nuevos.length ? nuevos : listos;
     if (!pool.length) { aviso('No hay donantes listos para mostrar.', 'warn'); return; }

@@ -1,12 +1,13 @@
 /* Certificados de donación Crea+ — app local (todo se procesa en este navegador). */
 'use strict';
-const { PDFDocument, StandardFonts, rgb } = PDFLib;
+const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
 
 /* ------------------------------------------------------------------ constantes */
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
   'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MESES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
 const SERIE = '002-000021,';
+const SERIE_PRUEBA = 'PRUEBA-';
 const PAGE_W = 595.304, PAGE_H = 841.89;
 const MAX_LINEAS = 8;
 
@@ -33,8 +34,8 @@ const S = {
   duplicados: 0,
   base: new Map(),       // doc -> {nombres:Set, correos:Set}
   basePorCorreo: new Map(),
-  emitidos: new Map(),   // doc -> numero (lotes anteriores de esta app: bloquean)
-  previos: new Map(),    // doc -> [números] (certificados del Excel: solo informan)
+  emitidos: new Map(),   // "doc|ejercicio" -> número (lotes oficiales de esta app: bloquean SOLO ese ejercicio)
+  previos: new Map(),    // doc -> [{num, anio}] (certificados del Excel oficial u otros registros: solo informan)
   maxEmitido: 0,
   donantes: [],          // resultado de la consolidación
   sinDoc: [],            // pagos exitosos sin documento
@@ -82,6 +83,11 @@ function fecha(v) {
   return null;
 }
 const fkey = (f) => f ? f.y * 10000 + f.m * 100 + f.d : 0;
+const claveEm = (doc, anio) => `${doc}|${anio}`;
+const ejercicioActual = () => { const f = fecha($('#p-desde').value); return f ? f.y : new Date().getFullYear(); };
+const anioDe = (v) => { const f = fecha(v); if (f) return f.y; const m = /(19|20)\d\d/.exec(limpiar(v)); return m ? +m[0] : 0; };
+function agregarPrevio(doc, num, anio) { const l = S.previos.get(doc) || []; if (!l.some((x) => x.num === num)) l.push({ num, anio }); S.previos.set(doc, l); }
+const seleccionados = () => S.donantes.filter((d) => d.sel && d.estado === 'LISTO');
 const ftexto = (f) => `${f.d} de ${MESES[f.m - 1]} de ${f.y}`;
 
 function aviso(texto, tipo = 'info') {
@@ -285,10 +291,11 @@ async function cargarArchivo(file) {
       info.tipo = esLote ? 'REGISTRO' : 'PREVIOS';
       recorrer((r) => {
         const num = limpiar(r[rec.ix.numero_certificado]); const doc = normDoc(r[rec.ix[kdoc]]);
-        if (!num || !doc) return;
+        if (!num || !doc || num.startsWith(SERIE_PRUEBA)) return;
         info.filas++;
-        if (esLote) S.emitidos.set(doc, num);
-        else { const l = S.previos.get(doc) || []; l.push(num); S.previos.set(doc, l); }
+        const anio = 'periodo_desde' in rec.ix ? anioDe(r[rec.ix.periodo_desde]) : 0;
+        if (esLote && anio) S.emitidos.set(claveEm(doc, anio), num);
+        else agregarPrevio(doc, num, anio);
         if (num.startsWith(SERIE)) { const n = parseInt(num.slice(SERIE.length), 10); if (n > S.maxEmitido) S.maxEmitido = n; }
       });
       return true;
@@ -365,6 +372,7 @@ function mesesTexto(meses, anio, concepto, font, size, maxW) {
 function consolidar() {
   const P = params();
   const kd = fkey(P.desde), kh = fkey(P.hasta);
+  const ejercicio = P.desde ? P.desde.y : 0;
   const porDoc = new Map();
   S.sinDoc = [];
   let fueraPeriodo = 0;
@@ -393,9 +401,10 @@ function consolidar() {
       correos: base && base.correos.size ? [...base.correos] : correosPlat,
       correo: '', direccion: prev ? prev.direccion || '' : '',
       editadoNombre: prev ? prev.editadoNombre : false, editadoCorreo: prev ? prev.editadoCorreo : false,
-      incluir: prev ? prev.incluir : true,
-      emitido: S.emitidos.get(doc) || '',
-      previos: S.previos.get(doc) || [],
+      sel: prev ? prev.sel : false,
+      ejercicio,
+      emitido: S.emitidos.get(claveEm(doc, ejercicio)) || '',
+      previos: (S.previos.get(doc) || []).filter((x) => !x.anio || x.anio === ejercicio).map((x) => x.num),
       total: Math.round(pagos.reduce((s, p) => s + p.monto, 0) * 100) / 100,
       plataformas: [...new Set(pagos.map((p) => p.plataforma))].join(', '),
       variosNombresBase: base ? base.nombres.size > 1 : false,
@@ -407,8 +416,8 @@ function consolidar() {
     d.lineas = [...porMonto.entries()].sort((a, b) => fkey(a[1][0].f) - fkey(b[1][0].f)).map(([k, ps]) => ({
       cantidad: ps.length, valor: +k, meses: ps.map((p) => p.f.m), anio: ps[0].f.y,
     }));
-    if (prev === undefined && d.emitido) d.incluir = false;
     validar(d);
+    if (d.estado !== 'LISTO') d.sel = false;
     S.donantes.push(d);
   }
   S.donantes.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -421,15 +430,16 @@ function validar(d) {
   if (d.tipo === 'empresas' && !d.direccion) obs.push('Empresa: falta la dirección');
   if (!d.nombre) obs.push('Sin nombre');
   if (d.variosNombresBase && !d.editadoNombre) obs.push('La base tiene más de un nombre para este documento');
-  if (!d.correo) obs.push(d.correos.length > 1 ? `Hay ${d.correos.length} correos distintos: elige uno` : 'Sin correo');
-  else if (!correoValido(d.correo)) obs.push('Correo con formato inválido');
   if (d.lineas.length > MAX_LINEAS) obs.push(`Tiene ${d.lineas.length} importes distintos (máximo ${MAX_LINEAS})`);
   if (new Set(d.lineas.map((l) => l.anio)).size > 1) obs.push('Pagos de más de un año en el mismo certificado');
   if (S.metric && d.nombre && S.metric.widthOfTextAtSize(d.nombre, 7) > LAYOUT[d.tipo].nombre.maxW) obs.push('Nombre demasiado largo para el certificado');
-  if (d.emitido) obs.push(`Ya tiene certificado emitido: ${d.emitido}`);
   d.obs = obs;
+  // Lo que falta para ENVIAR por correo no impide EMITIR: el certificado se puede crear y descargar.
+  d.obsEnvio = !d.correo ? (d.correos.length > 1 ? `Hay ${d.correos.length} correos: elige uno para enviarlo` : 'Sin correo: se emite, pero no se envía')
+    : !correoValido(d.correo) ? 'Correo inválido: corrígelo para enviarlo' : '';
   d.nota = d.previos.length ? `Tenía certificado(s) anterior(es): ${d.previos.join(', ')}. Este certificado anual lo(s) reemplaza.` : '';
-  d.estado = obs.length ? (d.emitido && obs.length === 1 ? 'EMITIDO' : 'REVISAR') : 'LISTO';
+  d.estado = d.emitido ? 'EMITIDO' : obs.length ? 'REVISAR' : 'LISTO';
+  if (d.estado !== 'LISTO') d.sel = false;
 }
 
 /* ------------------------------------------------------------------ PDF */
@@ -449,7 +459,7 @@ function ajustar(font, texto, size, maxW, min = 6.5) {
   return s;
 }
 
-async function pdfCertificado(d, numeroCert, P, plantillaDoc) {
+async function pdfCertificado(d, numeroCert, P, plantillaDoc, prueba = false) {
   const L = LAYOUT[d.tipo];
   const doc = await PDFDocument.create();
   doc.setTitle(`Certificado de donación ${numeroCert}`);
@@ -481,6 +491,10 @@ async function pdfCertificado(d, numeroCert, P, plantillaDoc) {
   T('S/', L.filas.monedaX, L.total.y, L.total.size);
   Tder(importe(d.total), L.total.rx, L.total.y, L.total.size);
   T(`${P.ciudad} ${ftexto(P.emision)}`, L.ciudad.x, L.ciudad.y, L.size, neg);
+  if (prueba) {
+    page.drawText('PRUEBA - SIN VALOR', { x: 95, y: 250, size: 54, font: neg, color: rgb(0.85, 0.1, 0.1), opacity: 0.28, rotate: degrees(45) });
+    page.drawText('Documento de prueba generado con datos de ensayo. No es un certificado oficial.', { x: 40, y: 20, size: 8, font: reg, color: rgb(0.7, 0.1, 0.1) });
+  }
   return doc.save({ useObjectStreams: true });
 }
 
@@ -498,20 +512,26 @@ function pintarArchivos() {
 
 function filtrados() {
   const f = $('#filtro').value, q = sinTildes($('#buscar').value);
-  return S.donantes.filter((d) => (f === 'TODOS' || (f === 'EXCLUIDOS' ? !d.incluir : d.estado === f && d.incluir)) &&
+  return S.donantes.filter((d) => (f === 'TODOS' || (f === 'SEL' ? d.sel : f === 'SINCORREO' ? d.estado === 'LISTO' && !!d.obsEnvio : d.estado === f)) &&
     (!q || sinTildes(d.nombre + ' ' + d.doc + ' ' + d.correo).includes(q)));
 }
 
 function pintarRevision() {
-  const c = { LISTO: 0, REVISAR: 0, EMITIDO: 0 }; let excl = 0, totalListo = 0;
-  for (const d of S.donantes) { if (!d.incluir) excl++; else { c[d.estado]++; if (d.estado === 'LISTO') totalListo += d.total; } }
+  const c = { LISTO: 0, REVISAR: 0, EMITIDO: 0 }; let totalListo = 0;
+  for (const d of S.donantes) { c[d.estado]++; if (d.estado === 'LISTO') totalListo += d.total; }
+  const sel = seleccionados(); const totalSel = sel.reduce((t, d) => t + d.total, 0);
   const f = $('#filtro').value;
   const tarj = (val, n, txt, cls) => `<button class="metrica ${cls} ${f === val ? 'sel' : ''}" data-f="${val}"><b>${n.toLocaleString('es-PE')}</b><span>${txt}</span></button>`;
-  $('#contadores').innerHTML = tarj('LISTO', c.LISTO, `listos · ${soles(totalListo)}`, 'ok') + tarj('REVISAR', c.REVISAR, 'necesitan tu ayuda', c.REVISAR ? 'warn' : '') +
-    tarj('EMITIDO', c.EMITIDO, 'ya tienen certificado', '') + tarj('EXCLUIDOS', excl, 'dejados fuera', '');
+  $('#contadores').innerHTML = tarj('LISTO', c.LISTO, `elegibles · ${soles(totalListo)}`, 'ok') + tarj('REVISAR', c.REVISAR, 'observados (necesitan tu ayuda)', c.REVISAR ? 'warn' : '') +
+    tarj('EMITIDO', c.EMITIDO, `ya tienen certificado ${ejercicioActual()}`, '') + tarj('SEL', sel.length, `seleccionados · ${soles(totalSel)}`, sel.length ? 'elegido' : '');
   $('#ayuda-filtro').hidden = !(f === 'REVISAR' && c.REVISAR);
-  $('#ayuda-filtro').innerHTML = 'A estas personas les falta algo (lo dice la columna <b>Qué falta</b>). Corrígelo en la misma fila (por ejemplo, escribe el correo) y pasarán a <b>Listos</b>. Si no puedes resolverlo, desmarca <b>Incluir</b>: no recibirán certificado por ahora.';
+  $('#ayuda-filtro').innerHTML = 'A estas personas les falta algo para poder emitir su certificado (lo dice la columna <b>Qué falta</b>). Corrígelo en la misma fila y pasarán a <b>Elegibles</b>.';
   const lista = filtrados();
+  const elegFiltrados = lista.filter((d) => d.estado === 'LISTO' && !d.sel).length;
+  $('#barra-sel').innerHTML = `<span><b>${sel.length.toLocaleString('es-PE')}</b> seleccionado(s) · <b>${soles(totalSel)}</b></span>
+    <button class="sec" id="sel-filtrados" ${elegFiltrados ? '' : 'disabled'}>Seleccionar los ${elegFiltrados.toLocaleString('es-PE')} elegibles que se ven en esta lista</button>
+    <button class="sec" id="sel-campana" ${c.LISTO ? '' : 'disabled'}>Campaña anual: seleccionar a todos los elegibles (${c.LISTO.toLocaleString('es-PE')})</button>
+    <button class="link" id="sel-ninguno" ${sel.length ? '' : 'disabled'}>Desmarcar todos</button>`;
   const POR = 50; const pags = Math.max(1, Math.ceil(lista.length / POR));
   S.pagina = Math.min(S.pagina, pags - 1);
   const vis = lista.slice(S.pagina * POR, S.pagina * POR + POR);
@@ -520,14 +540,14 @@ function pintarRevision() {
     const correoCampo = d.correos.length > 1 && !d.editadoCorreo
       ? `<select data-i="${i}" class="ed-correo-sel"><option value="">— elegir —</option>${d.correos.map((x) => `<option ${x === d.correo ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`
       : `<input data-i="${i}" class="ed-correo" value="${esc(d.correo)}" placeholder="correo@ejemplo.com">`;
-    return `<tr class="${!d.incluir ? 'excluido' : d.estado === 'LISTO' ? 'listo' : 'revisar'}">
-      <td><input type="checkbox" data-i="${i}" class="ed-incluir" ${d.incluir ? 'checked' : ''} title="Incluir"></td>
-      <td><span class="estado ${d.estado}">${d.estado === 'LISTO' ? 'Listo' : d.estado === 'EMITIDO' ? 'Ya tiene' : 'Falta algo'}</span></td>
+    return `<tr class="${d.estado === 'LISTO' ? (d.sel ? 'elegido' : 'listo') : d.estado === 'EMITIDO' ? 'excluido' : 'revisar'}">
+      <td><input type="checkbox" data-i="${i}" class="ed-sel" ${d.sel ? 'checked' : ''} ${d.estado === 'LISTO' ? '' : 'disabled'} aria-label="Seleccionar a ${esc(d.nombre || d.doc)}"></td>
+      <td><span class="estado ${d.estado}">${d.estado === 'LISTO' ? 'Elegible' : d.estado === 'EMITIDO' ? 'Ya emitido' : 'Observado'}</span></td>
       <td><input data-i="${i}" class="ed-nombre" value="${esc(d.nombre)}"></td>
       <td>${esc(d.doc)}</td><td>${correoCampo}</td>
       <td class="num">${d.pagos.length}</td><td class="num">${soles(d.total)}</td>
       <td class="small" style="white-space:nowrap">${d.lineas.map((l) => `${l.cantidad} × ${soles(l.valor)}`).join('<br>')}<br><span class="muted">${esc(d.plataformas)}</span></td>
-      <td class="small">${d.tipo === 'empresas' ? `<input data-i="${i}" class="ed-dir" value="${esc(d.direccion)}" placeholder="Dirección de la empresa"><br>` : ''}${d.obs.map(esc).join('<br>')}${d.nota ? `<br><span class="muted">${esc(d.nota)}</span>` : ''}</td>
+      <td class="small">${d.tipo === 'empresas' ? `<input data-i="${i}" class="ed-dir" value="${esc(d.direccion)}" placeholder="Dirección de la empresa"><br>` : ''}${d.emitido ? `Ya tiene el certificado ${esc(d.emitido)} de ${d.ejercicio}<br>` : ''}${d.obs.map(esc).join('<br>')}${d.obsEnvio ? `<br><span class="aviso-envio">✉ ${esc(d.obsEnvio)}</span>` : ''}${d.nota ? `<br><span class="muted">${esc(d.nota)}</span>` : ''}</td>
       <td><button class="sec ver" data-i="${i}" style="padding:5px 12px;white-space:nowrap">Ver PDF</button></td></tr>`;
   }).join('') || '<tr><td colspan="10" class="muted">No hay registros con este filtro.</td></tr>';
   $('#paginas').innerHTML = pags > 1 ? Array.from({ length: pags }, (_, k) => `<button class="pag ${k === S.pagina ? 'act' : ''}" data-p="${k}">${k + 1}</button>`).join('') : '';
@@ -536,15 +556,22 @@ function pintarRevision() {
   actualizarPaso3();
 }
 
+function muestrasNecesarias() { return Math.min(3, seleccionados().length); }
+function muestrasHechas() { const docs = new Set(seleccionados().map((d) => d.doc)); return [...S.muestrasVistas].filter((x) => docs.has(x)).length; }
+
 function actualizarPaso3() {
-  const listos = S.donantes.filter((d) => d.incluir && d.estado === 'LISTO').length;
-  const plantillasOk = S.plantillas.personas && (S.plantillas.empresas || !S.donantes.some((d) => d.incluir && d.estado === 'LISTO' && d.tipo === 'empresas'));
-  const sig = siguienteNumero();
-  const muestras = S.muestrasVistas.size;
-  $('#estado-muestras').innerHTML = [0, 1, 2].map((k) => `<span class="punto ${k < muestras ? 'ok' : ''}">${k < muestras ? '✓' : k + 1}</span>`).join('') + `<span class="muted small" style="margin-left:6px">${Math.min(muestras, 3)} de 3 ejemplos vistos</span>`;
+  const selL = seleccionados(); const listos = selL.length;
+  const plantillasOk = S.plantillas.personas && (S.plantillas.empresas || !selL.some((d) => d.tipo === 'empresas'));
+  const prueba = $('#p-prueba').checked;
+  const sig = prueba ? 1 : siguienteNumero();
+  const necesarias = muestrasNecesarias(); const muestras = Math.min(muestrasHechas(), necesarias);
+  $('#estado-muestras').innerHTML = necesarias
+    ? Array.from({ length: necesarias }, (_, k) => `<span class="punto ${k < muestras ? 'ok' : ''}">${k < muestras ? '✓' : k + 1}</span>`).join('') + `<span class="muted small" style="margin-left:6px">${muestras} de ${necesarias} ejemplo(s) vistos de las personas seleccionadas</span>`
+    : '<span class="muted small">Primero selecciona a las personas.</span>';
   const ofi = S.oficial && !S.oficial.error ? S.oficial : null;
+  $('#caja-numero').hidden = prueba;
   $('#num-auto').hidden = !ofi; $('#num-manual').hidden = !!ofi;
-  if (ofi) {
+  if (ofi && !prueba) {
     const libre = sig !== null && sig >= ofi.siguiente;
     $('#confirmo-num').checked = libre;
     $('#num-auto').className = 'caja ' + (libre ? 'ok' : 'mal');
@@ -552,22 +579,33 @@ function actualizarPaso3() {
     $('#num-auto').innerHTML = libre
       ? `✓ <b>Número revisado en el Excel oficial</b> (hoy a las ${hora}): el último usado es el <b>${SERIE}${ofi.max}</b>, así que este número está libre. No tienes que abrir el Excel.`
       : `✕ <b>Ese número ya está usado en el Excel oficial.</b> El último usado es el ${SERIE}${ofi.max}: usa el <b>${Math.max(ofi.siguiente, S.maxEmitido + 1)}</b> o uno mayor.`;
-  } else {
+  } else if (!ofi) {
     $('#num-manual-motivo').innerHTML = S.oficial && S.oficial.error ? `No se pudo revisar el número automáticamente: ${esc(S.oficial.error)}.` : '';
   }
-  const numOk = $('#confirmo-num').checked;
-  const ok = listos > 0 && plantillasOk && sig !== null && muestras >= 3 && numOk && $('#confirmo').checked;
-  $('#btn-generar').disabled = !ok;
-  $('#btn-generar').textContent = listos ? `Crear ${listos} y descargar ZIP` : 'Crear y descargar ZIP';
-  const sp = $('#btn-generar-sp');
-  if (sp) { sp.disabled = !ok; sp.textContent = listos ? `Crear ${listos.toLocaleString('es-PE')} certificados` : 'Crear certificados'; }
+  const numOk = prueba || $('#confirmo-num').checked;
+  const ok = listos > 0 && plantillasOk && sig !== null && muestras >= necesarias && numOk && $('#confirmo').checked;
+  const etiqueta = prueba ? `Crear ${listos.toLocaleString('es-PE')} certificado(s) de PRUEBA` : listos === 1 ? 'Crear 1 certificado' : `Crear ${listos.toLocaleString('es-PE')} certificados`;
+  $('#btn-generar').disabled = !ok; $('#btn-generar').textContent = listos ? etiqueta + ' y descargar ZIP' : 'Crear y descargar ZIP';
+  const sp = $('#btn-generar-sp'); if (sp) { sp.disabled = !ok; sp.textContent = listos ? etiqueta : 'Crear certificados'; }
   $('#caja-plantillas').hidden = !!plantillasOk;
   $('#estado-plantillas').innerHTML = `<b>Falta la plantilla de ${S.plantillas.personas ? 'empresas' : 'personas'}.</b> Normalmente se lee sola de la carpeta 05_HERRAMIENTA; si no está ahí, elígela aquí.`;
-  $('#resumen-crear').innerHTML = listos ? `Se crearán <b>${listos.toLocaleString('es-PE')} certificados</b>${sig !== null ? `, del N.º <b>${sig}</b> al <b>${sig + listos - 1}</b>` : ''}.` : 'No hay donantes listos. Vuelve al paso 2.';
-  if (sig !== null && listos) $('#rango-numeros').textContent = `→ hasta el ${SERIE}${sig + listos - 1}`;
+  // Resumen previo a emitir: quiénes, cuánto, qué ejercicio, hasta qué fecha, y quiénes quedan fuera.
+  const P = params(); const total = selL.reduce((t, d) => t + d.total, 0);
+  const corte = selL.reduce((m, d) => Math.max(m, ...d.pagos.map((p) => fkey(p.f))), 0);
+  const fc = corte ? { y: Math.floor(corte / 10000), m: Math.floor(corte / 100) % 100, d: corte % 100 } : null;
+  const c = { REVISAR: 0, EMITIDO: 0, LISTO: 0 }; for (const d of S.donantes) c[d.estado]++;
+  const sinCorreo = selL.filter((d) => d.obsEnvio).length;
+  $('#resumen-crear').innerHTML = listos ? `${prueba ? '<span class="etq-prueba">PRUEBA</span> ' : ''}Se crearán <b>${listos.toLocaleString('es-PE')} certificado(s)</b>${!prueba && sig !== null ? `, del N.º <b>${sig}</b> al <b>${sig + listos - 1}</b>` : ''}, por un total de <b>${soles(total)}</b>.` : 'Todavía no has seleccionado a nadie. Vuelve al paso 2 y marca a las personas.';
+  $('#resumen-sel').innerHTML = listos ? `<table class="resumen"><tbody>
+      <tr><th>Ejercicio</th><td>${P.desde ? P.desde.y : '—'}</td><th>Período certificado</th><td>${P.desde ? ftexto(P.desde) : '—'} al ${P.hasta ? ftexto(P.hasta) : '—'}</td></tr>
+      <tr><th>Último pago incluido</th><td>${fc ? ftexto(fc) : '—'}</td><th>Fecha de emisión</th><td>${P.emision ? ftexto(P.emision) : '—'}</td></tr>
+      <tr><th>Quedan fuera</th><td colspan="3">${c.REVISAR.toLocaleString('es-PE')} observado(s) · ${c.EMITIDO.toLocaleString('es-PE')} con certificado ya emitido este ejercicio · ${(c.LISTO - listos).toLocaleString('es-PE')} elegible(s) no seleccionado(s)</td></tr>
+      ${sinCorreo ? `<tr><th>Sin correo</th><td colspan="3">${sinCorreo} de los seleccionados se emitirán pero <b>no se podrán enviar</b> hasta que tengan un correo válido (se pueden descargar).</td></tr>` : ''}
+    </tbody></table>` : '';
+  if (!prueba && sig !== null && listos) $('#rango-numeros').textContent = `→ hasta el ${SERIE}${sig + listos - 1}`;
   else $('#rango-numeros').textContent = '';
   $('#texto-confirmo-num').innerHTML = sig !== null ? `Revisé el Excel oficial: el N.º <b>${SERIE}${sig}</b> está libre (no tiene nombre en la hoja REPORTE).` : 'Escribe arriba el número del primer certificado.';
-  const motivo = !listos ? 'No hay donantes listos.' : !plantillasOk ? 'Falta una plantilla.' : sig === null ? 'Falta el número del primer certificado.' : muestras < 3 ? `Faltan ${3 - muestras} ejemplos por mirar (paso 2).` : !numOk ? 'Confirma el número en el Excel.' : !$('#confirmo').checked ? 'Marca la casilla de confirmación.' : '';
+  const motivo = !listos ? 'No hay personas seleccionadas.' : !plantillasOk ? 'Falta una plantilla.' : sig === null ? 'Falta el número del primer certificado.' : muestras < necesarias ? `Faltan ${necesarias - muestras} ejemplo(s) por mirar (paso 2).` : !numOk ? 'Confirma el número en el Excel.' : !$('#confirmo').checked ? 'Marca la casilla de confirmación.' : '';
   $('#motivo-3').textContent = motivo;
   if (typeof uxActualizar === 'function') uxActualizar();
 }
@@ -591,7 +629,7 @@ async function verMuestra(i) {
     return;
   }
   try {
-    const bytes = await pdfCertificado(d, SERIE + 'MUESTRA', params(), await plantillaDe(d.tipo));
+    const bytes = await pdfCertificado(d, ($('#p-prueba').checked ? SERIE_PRUEBA : SERIE) + 'MUESTRA', params(), await plantillaDe(d.tipo), $('#p-prueba').checked);
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     const sinVisor = navigator.pdfViewerEnabled === false;
     $('#visor').hidden = sinVisor; $('#visor-alt').hidden = !sinVisor;
@@ -614,8 +652,10 @@ const fechaIso = (f) => `${f.y}-${String(f.m).padStart(2, '0')}-${String(f.d).pa
 /* Crea todos los PDF y archivos de control de un lote (no descarga ni sube nada). */
 async function prepararLote() {
   const P = params();
-  const listos = S.donantes.filter((d) => d.incluir && d.estado === 'LISTO');
-  const n = siguienteNumero();
+  const listos = seleccionados();
+  const prueba = $('#p-prueba').checked;
+  const n = prueba ? 1 : siguienteNumero();
+  const serie = prueba ? SERIE_PRUEBA : SERIE;
   const plant = { personas: await plantillaDe('personas'), empresas: S.plantillas.empresas ? await plantillaDe('empresas') : null };
   const manifiesto = [['numero_certificado', 'tipo', 'documento', 'nombre', 'correo', 'periodo_desde', 'periodo_hasta', 'cantidad_pagos', 'monto_total', 'moneda', 'archivo', 'fecha_emision', 'plataformas']];
   const sustento = [['numero_certificado', 'documento', 'plataforma', 'id_pago', 'fecha_pago', 'monto', 'estado_original', 'archivo_origen']];
@@ -624,9 +664,9 @@ async function prepararLote() {
   $('#progreso').hidden = false;
   for (let k = 0; k < listos.length; k++) {
     const d = listos[k];
-    const num = SERIE + (n + k);
+    const num = serie + (n + k);
     const archivo = $('#p-docnombre').checked ? `CERTIFICADO DE DONACIÓN - ${num} - ${d.doc}.pdf` : `CERTIFICADO DE DONACIÓN - ${num}.pdf`;
-    const bytes = await pdfCertificado(d, num, P, plant[d.tipo]);
+    const bytes = await pdfCertificado(d, num, P, plant[d.tipo], prueba);
     pdfs.push({ archivo, bytes, num, d });
     manifiesto.push([num, d.tipo === 'empresas' ? 'EMPRESA' : 'PERSONA', d.doc, d.nombre, d.correo, fechaIso(P.desde), fechaIso(P.hasta), d.pagos.length, d.total.toFixed(2), 'PEN', archivo, fechaIso(P.emision), d.plataformas]);
     for (const p of d.pagos) sustento.push([num, d.doc, p.plataforma, p.id, fechaIso(p.f), p.monto.toFixed(2), p.estado, p.archivo]);
@@ -644,7 +684,7 @@ async function prepararLote() {
     }
   }
   const marca = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-  const nombreLote = `lote_${marca}_${n}-${n + listos.length - 1}`;
+  const nombreLote = `lote_${prueba ? 'PRUEBA_' : ''}${marca}_${n}-${n + listos.length - 1}`;
   const control = {
     'manifiesto_envio.csv': csv(manifiesto),
     'sustento_pagos.csv': csv(sustento),
@@ -653,15 +693,19 @@ async function prepararLote() {
       `1. filas_para_REPORTE.txt: pegar en la hoja REPORTE del libro oficial, columna B de la fila del número ${SERIE}${n}.\r\n` +
       `2. manifiesto_envio.csv: lista para el envío de correos.\r\n3. sustento_pagos.csv: qué pagos respaldan cada certificado.\r\n`,
   };
-  return { listos, n, pdfs, control, nombreLote, manifiesto, reporte };
+  if (prueba) control['PRUEBA.txt'] = 'LOTE DE PRUEBA: certificados sin valor oficial. No cuenta para la numeración ni bloquea donantes.\r\n';
+  return { listos, n, pdfs, control, nombreLote, manifiesto, reporte, prueba };
 }
 
 /* Después de generar: bloquear a esos donantes y avanzar la numeración. */
 function cerrarLote(L) {
-  L.listos.forEach((d, k) => { d.emitido = SERIE + (L.n + k); S.emitidos.set(d.doc, d.emitido); d.incluir = false; validar(d); });
+  if (L.prueba) L.listos.forEach((d) => { d.sel = false; });
+  else {
+    L.listos.forEach((d, k) => { d.emitido = SERIE + (L.n + k); S.emitidos.set(claveEm(d.doc, d.ejercicio), d.emitido); d.sel = false; validar(d); });
+    $('#p-numero').value = String(L.n + L.listos.length);
+  }
   $('#confirmo').checked = false; $('#confirmo-num').checked = false;
   S.muestrasVistas.clear();
-  $('#p-numero').value = String(L.n + L.listos.length);
   guardarAjustes();
   pintarRevision();
 }
@@ -699,8 +743,7 @@ async function cargarPlantilla(file, tipo) {
   const pdf = await PDFDocument.load(bytes);
   const p = pdf.getPage(0); const { width, height } = p.getSize();
   if (Math.abs(width - PAGE_W) > 2 || Math.abs(height - PAGE_H) > 2) throw new Error('La plantilla no tiene tamaño A4.');
-  S.plantillas[tipo] = bytes;
-  try { localStorage.setItem('cd_plantilla_' + tipo, b64(bytes)); } catch (e) { aviso('No se pudo recordar la plantilla en este navegador; habrá que cargarla otra vez la próxima vez.', 'warn'); }
+  S.plantillas[tipo] = bytes; // solo en memoria: la plantilla firmada no se guarda en el navegador
 }
 
 /* ------------------------------------------------------------------ inicio */
@@ -710,7 +753,7 @@ async function iniciar() {
   try {
     const a = JSON.parse(localStorage.getItem('cd_ajustes') || '{}');
     for (const [k, v] of Object.entries(a)) if ($('#' + k) && v) $('#' + k).value = v;
-    for (const t of ['personas', 'empresas']) { const s = localStorage.getItem('cd_plantilla_' + t); if (s) S.plantillas[t] = deb64(s); }
+    for (const t of ['personas', 'empresas']) localStorage.removeItem('cd_plantilla_' + t); // versiones anteriores las guardaban
   } catch (e) { /* sin almacenamiento */ }
   const tmp = await PDFDocument.create();
   S.metric = await tmp.embedFont(StandardFonts.Helvetica);
@@ -740,7 +783,7 @@ async function iniciar() {
 
   $('#btn-revisar').addEventListener('click', () => {
     consolidar();
-    $('#filtro').value = S.donantes.some((d) => d.incluir && d.estado === 'REVISAR') ? 'REVISAR' : 'LISTO';
+    $('#filtro').value = 'LISTO';
     S.pagina = 0;
     pintarRevision();
     irA(2);
@@ -752,13 +795,26 @@ async function iniciar() {
   $('#tabla-donantes').addEventListener('change', (e) => {
     const i = e.target.dataset.i; if (i === undefined) return;
     const d = S.donantes[+i];
-    if (e.target.classList.contains('ed-incluir')) d.incluir = e.target.checked;
+    if (e.target.classList.contains('ed-sel')) d.sel = e.target.checked && d.estado === 'LISTO';
     if (e.target.classList.contains('ed-nombre')) { d.nombre = limpiar(e.target.value); d.editadoNombre = true; }
     if (e.target.classList.contains('ed-correo') || e.target.classList.contains('ed-correo-sel')) { d.correo = limpiar(e.target.value).toLowerCase(); d.editadoCorreo = !!d.correo; }
     if (e.target.classList.contains('ed-dir')) d.direccion = limpiar(e.target.value);
     validar(d); pintarRevision();
   });
   $('#tabla-donantes').addEventListener('click', (e) => { if (e.target.classList.contains('ver')) verMuestra(+e.target.dataset.i); });
+  $('#barra-sel').addEventListener('click', (e) => {
+    const id = e.target.id;
+    if (id === 'sel-filtrados') filtrados().forEach((d) => { if (d.estado === 'LISTO') d.sel = true; });
+    else if (id === 'sel-ninguno') S.donantes.forEach((d) => { d.sel = false; });
+    else if (id === 'sel-campana') {
+      const el = S.donantes.filter((d) => d.estado === 'LISTO'); const tot = el.reduce((t, d) => t + d.total, 0);
+      const obs = S.donantes.filter((d) => d.estado === 'REVISAR').length;
+      if (!confirm(`CAMPAÑA ANUAL ${ejercicioActual()}\n\nSe seleccionarán las ${el.length} personas elegibles (${soles(tot)}).\n${obs} observada(s) quedan fuera hasta que se corrijan.\n\nTodavía no se crea nada: después revisarás los ejemplos y confirmarás. ¿Seleccionar a todos los elegibles?`)) return;
+      el.forEach((d) => { d.sel = true; });
+    } else return;
+    pintarRevision();
+  });
+  $('#p-prueba').addEventListener('change', actualizarPaso3);
   $('#cerrar-modal').addEventListener('click', () => { $('#modal').hidden = true; });
   for (const id of ['p-desde', 'p-hasta', 'p-concepto', 'p-ciudad', 'p-inmob', 'p-numero', 'p-emision']) $('#' + id).addEventListener('change', () => {
     guardarAjustes();

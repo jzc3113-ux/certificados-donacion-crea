@@ -158,11 +158,25 @@ details.mas { border-radius:14px; }
 .exito { display:flex; gap:18px; align-items:center; }
 .exito img { width:110px; flex:none; }
 @media (max-width:760px) { #bienvenida { grid-template-columns:1fr; padding:28px 22px; } #bienvenida img.ilus { max-width:160px; } .paso h2 { font-size:32px; } }
+.modos { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin:0 0 16px; }
+.modos div { border:1px solid var(--borde); border-radius:14px; padding:10px 14px; background:#fff; }
+.modos b { display:block; color:var(--azul); } .modos span { font-size:13.5px; color:var(--gris); }
+.barra-sel { display:flex; gap:10px; align-items:center; flex-wrap:wrap; background:var(--azul2); border-radius:14px; padding:10px 14px; margin:6px 0 12px; }
+.barra-sel > span { margin-right:auto; }
+.barra-sel button { padding:7px 14px; font-size:14px; }
+tr.elegido td { background:#F1F0FF; }
+.metrica.elegido { background:var(--azul2); } .metrica.elegido b { color:var(--azul); }
+.aviso-envio { color:#7a5a00; }
+.etq-prueba { background:#b42318; color:#fff; font-weight:700; font-size:12px; padding:2px 8px; border-radius:6px; letter-spacing:.5px; vertical-align:middle; }
+table.resumen { margin:6px 0 12px; border:1px solid var(--borde); border-radius:12px; overflow:hidden; } table.resumen th { position:static; width:18%; background:var(--gris2); } table.resumen td { background:#fff; }
+#tabla-donantes td:nth-child(9) { min-width:200px; }
+#tabla-donantes td input:not([type=checkbox]), #tabla-donantes td select { min-width:150px; }
+:focus-visible { outline:3px solid var(--lavanda); outline-offset:2px; }
 </style>
 </head>
 <body>
 <header class="barra">
-  <div class="marca"><img src="__IMG_LOGO_BLANCO__" alt="Crea+"><span class="sep"></span><div><h1>Certificados de donación</h1><p>Amigos Crea+ 2026</p></div></div>
+  <div class="marca"><img src="__IMG_LOGO_BLANCO__" alt="Crea+"><span class="sep"></span><div><h1>Certificados de donación</h1><p id="subtitulo">Crea+</p></div></div>
   <div id="sesion"></div>
 </header>
 <div class="franja" aria-hidden="true"><svg width="100%" height="22" preserveAspectRatio="xMinYMid slice" viewBox="0 0 900 22"><path d="M11 0 A11 11 0 0 0 11 22 Z" fill="#CBEBAB"/><circle cx="22" cy="11" r="11" fill="#FFF0A4"/><path d="M33 0 A11 11 0 0 1 33 22 Z" fill="#FFC1EB"/><path d="M55 0 A11 11 0 0 0 55 22 Z" fill="#CBEBAB"/><path d="M66 0 A11 11 0 0 0 66 22 Z" fill="#6D66D9"/><circle cx="77" cy="11" r="11" fill="#FFC1EB"/><path d="M99 0 A11 11 0 0 0 99 22 Z" fill="#CBEBAB"/><path d="M110 0 A11 11 0 0 0 110 22 Z" fill="#6D66D9"/><circle cx="121" cy="11" r="11" fill="#FFF0A4"/><path d="M132 0 A11 11 0 0 1 132 22 Z" fill="#FFC1EB"/><path d="M154 0 A11 11 0 0 0 154 22 Z" fill="#CBEBAB"/><path d="M165 0 A11 11 0 0 0 165 22 Z" fill="#6D66D9"/><circle cx="176" cy="11" r="11" fill="#FFC1EB"/><path d="M198 0 A11 11 0 0 0 198 22 Z" fill="#CBEBAB"/><path d="M209 0 A11 11 0 0 0 209 22 Z" fill="#CBEBAB"/><circle cx="220" cy="11" r="11" fill="#FFF0A4"/><path d="M231 0 A11 11 0 0 1 231 22 Z" fill="#FFC1EB"/><path d="M253 0 A11 11 0 0 0 253 22 Z" fill="#CBEBAB"/><path d="M264 0 A11 11 0 0 0 264 22 Z" fill="#6D66D9"/><circle cx="275" cy="11" r="11" fill="#FFC1EB"/><path d="M297 0 A11 11 0 0 0 297 22 Z" fill="#CBEBAB"/><path d="M308 0 A11 11 0 0 0 308 22 Z" fill="#6D66D9"/><circle cx="319" cy="11" r="11" fill="#FFF0A4"/><path d="M330 0 A11 11 0 0 1 330 22 Z" fill="#FFC1EB"/><path d="M352 0 A11 11 0 0 0 352 22 Z" fill="#CBEBAB"/><path d="M363 0 A11 11 0 0 0 363 22 Z" fill="#6D66D9"/><circle cx="374" cy="11" r="11" fill="#FFC1EB"/><path d="M396 0 A11 11 0 0 0 396 22 Z" fill="#CBEBAB"/><path d="M407 0 A11 11 0 0 0 407 22 Z" fill="#CBEBAB"/><circle cx="418" cy="11" r="11" fill="#FFF0A4"/><path d="M429 0 A11 11 0 0 1 429 22 Z" fill="#FFC1EB"/><path d="M451 0 A11 11 0 0 0 451 22 Z" fill="#CBEBAB"/><path d="M462 0 A11 11 0 0 0 462 22 Z" fill="#6D66D9"/><circle cx="473" cy="11" r="11" fill="#FFC1EB"/><path d="M495 0 A11 11 0 0 0 495 22 Z" fill="#CBEBAB"/><path d="M506 0 A11 11 0 0 0 506 22 Z" fill="#6D66D9"/><circle cx="517" cy="11" r="11" fill="#FFF0A4"/><path d="M528 0 A11 11 0 0 1 528 22 Z" fill="#FFC1EB"/><path d="M550 0 A11 11 0 0 0 550 22 Z" fill="#CBEBAB"/><path d="M561 0 A11 11 0 0 0 561 22 Z" fill="#6D66D9"/><circle cx="572" cy="11" r="11" fill="#FFC1EB"/><path d="M594 0 A11 11 0 0 0 594 22 Z" fill="#CBEBAB"/><path d="M605 0 A11 11 0 0 0 605 22 Z" fill="#CBEBAB"/><circle cx="616" cy="11" r="11" fill="#FFF0A4"/><path d="M627 0 A11 11 0 0 1 627 22 Z" fill="#FFC1EB"/><path d="M649 0 A11 11 0 0 0 649 22 Z" fill="#CBEBAB"/><path d="M660 0 A11 11 0 0 0 660 22 Z" fill="#6D66D9"/><circle cx="671" cy="11" r="11" fill="#FFC1EB"/><path d="M693 0 A11 11 0 0 0 693 22 Z" fill="#CBEBAB"/><path d="M704 0 A11 11 0 0 0 704 22 Z" fill="#6D66D9"/><circle cx="715" cy="11" r="11" fill="#FFF0A4"/><path d="M726 0 A11 11 0 0 1 726 22 Z" fill="#FFC1EB"/><path d="M748 0 A11 11 0 0 0 748 22 Z" fill="#CBEBAB"/><path d="M759 0 A11 11 0 0 0 759 22 Z" fill="#6D66D9"/><circle cx="770" cy="11" r="11" fill="#FFC1EB"/><path d="M792 0 A11 11 0 0 0 792 22 Z" fill="#CBEBAB"/><path d="M803 0 A11 11 0 0 0 803 22 Z" fill="#CBEBAB"/><circle cx="814" cy="11" r="11" fill="#FFF0A4"/><path d="M825 0 A11 11 0 0 1 825 22 Z" fill="#FFC1EB"/><path d="M847 0 A11 11 0 0 0 847 22 Z" fill="#CBEBAB"/><path d="M858 0 A11 11 0 0 0 858 22 Z" fill="#6D66D9"/><circle cx="869" cy="11" r="11" fill="#FFC1EB"/><path d="M891 0 A11 11 0 0 0 891 22 Z" fill="#CBEBAB"/><path d="M902 0 A11 11 0 0 0 902 22 Z" fill="#6D66D9"/></svg></div>
@@ -225,24 +239,32 @@ details.mas { border-radius:14px; }
 
 <section class="paso" id="paso2" hidden>
   <h2>Revisa a los donantes</h2>
-  <p class="sub">Cada persona aparece una sola vez, con todas sus donaciones exitosas del año. Solo tienes que mirar las que <b>necesitan tu ayuda</b>.</p>
+  <p class="sub">Cada persona aparece una sola vez, con todas sus donaciones exitosas del ejercicio. <b>Nadie está seleccionado al empezar:</b> marca a quién quieres emitir.</p>
+  <div class="modos">
+    <div><b>Un donante</b><span>Búscalo y marca su casilla.</span></div>
+    <div><b>Varios donantes</b><span>Márcalos uno por uno, o filtra la lista y usa "Seleccionar los elegibles que se ven".</span></div>
+    <div><b>Campaña anual</b><span>Usa "Campaña anual: seleccionar a todos los elegibles". Te pedirá confirmar.</span></div>
+  </div>
   <div class="metricas" id="contadores"></div>
   <div id="ayuda-filtro" class="caja warn" hidden></div>
   <div class="fila">
     <div class="campo"><label for="filtro">Mostrar</label>
       <select id="filtro">
-        <option value="REVISAR">Necesitan tu ayuda</option><option value="LISTO">Listos</option><option value="EMITIDO">Ya tienen certificado</option><option value="EXCLUIDOS">Dejados fuera</option><option value="TODOS">Todos</option>
+        <option value="LISTO">Elegibles</option><option value="SEL">Seleccionados</option><option value="REVISAR">Observados (necesitan tu ayuda)</option><option value="SINCORREO">Elegibles sin correo</option><option value="EMITIDO">Ya emitidos este ejercicio</option><option value="TODOS">Todos</option>
       </select></div>
     <div class="campo"><label for="buscar">Buscar</label><input id="buscar" placeholder="Nombre, DNI o correo"></div>
   </div>
+  <div class="barra-sel" id="barra-sel" aria-live="polite"></div>
+  <div class="fila" hidden>
+  </div>
   <div class="tabla-scroll">
-    <table id="tabla-donantes"><thead><tr><th title="Incluir">Incluir</th><th>Estado</th><th>Nombre</th><th>DNI / RUC</th><th>Correo</th><th class="num">Pagos</th><th class="num">Total</th><th>Detalle</th><th>Qué falta</th><th></th></tr></thead><tbody></tbody></table>
+    <table id="tabla-donantes"><thead><tr><th>Elegir</th><th>Estado</th><th>Nombre</th><th>DNI / RUC</th><th>Correo</th><th class="num">Pagos</th><th class="num">Total</th><th>Detalle</th><th>Qué falta</th><th></th></tr></thead><tbody></tbody></table>
   </div>
   <div id="paginas"></div>
   <div id="sin-doc" style="margin-top:12px"></div>
   <div class="caja info" style="margin-top:22px">
-    <h3>Mira 3 certificados de ejemplo</h3>
-    <p>Abre tres certificados y revisa que el nombre, el DNI, los montos y los meses estén bien. Puedes usar el botón de abajo o <b>Ver PDF</b> en cualquier fila.</p>
+    <h3>Mira ejemplos de las personas seleccionadas</h3>
+    <p>Abre hasta 3 certificados de las personas que seleccionaste (si es una sola, basta con el suyo) y revisa que el nombre, el DNI, los montos y los meses estén bien. Puedes usar el botón de abajo o <b>Ver PDF</b> en cualquier fila.</p>
     <div class="puntos" id="estado-muestras"></div>
     <button class="sec" id="btn-muestra">Ver un ejemplo</button>
   </div>
@@ -257,12 +279,13 @@ details.mas { border-radius:14px; }
   <p class="sub">Se crean con la plantilla oficial y se guardan en la carpeta <b>04_LOTES</b> de SharePoint. Todavía no se envía nada.</p>
   <div id="form-crear">
   <p class="grande-num" id="resumen-crear"></p>
+  <div id="resumen-sel"></div>
   <div id="caja-plantillas" class="caja mal" hidden>
     <p id="estado-plantillas"></p>
     <label class="sec" style="display:inline-block;cursor:pointer;margin-top:6px">Elegir plantillas PDF<input id="input-plantillas" type="file" accept=".pdf" multiple hidden></label>
     <p class="small">Archivos <b>plantilla_personas.pdf</b> y <b>plantilla_empresas.pdf</b> de la carpeta 05_HERRAMIENTA.</p>
   </div>
-  <div class="tarjeta" style="margin:16px 0;padding:20px 22px">
+  <div class="tarjeta" id="caja-numero" style="margin:16px 0;padding:20px 22px">
     <h3>Número del primer certificado</h3>
     <div class="fila" style="align-items:center">
       <span style="font-size:20px;font-weight:700;color:var(--gris)">002-000021,</span><input id="p-numero" inputmode="numeric" aria-label="Número del primer certificado">
@@ -278,12 +301,16 @@ details.mas { border-radius:14px; }
   <details class="mas"><summary>Cambiar la fecha de emisión</summary>
     <div class="campo"><label for="p-emision">Fecha de emisión que aparece en los certificados</label><input type="date" id="p-emision"></div>
   </details>
+  <details class="mas"><summary>Hacer un lote de prueba (para practicar)</summary>
+    <label class="check" style="background:#fff"><input type="checkbox" id="p-prueba"><span><b>Lote de prueba:</b> los certificados salen con números PRUEBA-1, PRUEBA-2… y la marca de agua "PRUEBA – SIN VALOR". No usan la numeración oficial, no se anotan en Emitidos, no bloquean a nadie y nunca se envían a donantes.</span></label>
+  </details>
   <label class="check"><input type="checkbox" id="confirmo"><span>Revisé los ejemplos y los datos son correctos. Entiendo que estos certificados son documentos oficiales de Crea+.</span></label>
   </div>
   <div id="progreso" hidden style="margin-top:14px"><progress id="barra" max="100" value="0"></progress><p id="progreso-texto"></p></div>
   <div id="post-crear" class="caja ok" hidden>
     <h3 id="post-crear-titulo">Certificados creados</h3>
-    <p id="post-anotado">Quedaron anotados automáticamente en <b>03_CONTROL / Emitidos certificados 2026.xlsx</b>, con las mismas columnas de la hoja REPORTE. No tienes que hacer nada más en Excel: Contabilidad los copia al Excel oficial. Ya puedes enviarlos.</p>
+    <p id="post-anotado">Quedaron anotados automáticamente en el Excel <b>Emitidos</b> de 03_CONTROL, con las mismas columnas de la hoja REPORTE. No tienes que hacer nada más en Excel: Contabilidad los copia al Excel oficial. Ya puedes enviarlos.</p>
+    <p id="post-prueba" hidden>Son certificados de <b>prueba</b>: tienen marca de agua, no usan la numeración oficial y no bloquean a nadie. En el paso 4 puedes enviártelos a ti para practicar.</p>
     <div id="post-manual" hidden>
       <p><b>No se pudieron anotar solos.</b> Anótalos tú en el Excel oficial para que nadie más use esos números:</p>
       <ol>
