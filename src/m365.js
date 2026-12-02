@@ -288,7 +288,8 @@ async function marcarPrueba(nombre) {
 
 /* ------------------------------------------------------------ preparar la carpeta (estructura fija) */
 const ESTRUCTURA = ['01_REPORTES', '01_REPORTES/Niubiz', '01_REPORTES/AFRUS', '01_REPORTES/MC_Izipay', '01_REPORTES/Manuales', '01_REPORTES/Exclusiones',
-  '02_BASE_DONANTES', '03_CONTROL', '04_LOTES', '05_HERRAMIENTA', '06_MANUAL'];
+  '02_BASE_DONANTES', '03_CONTROL', '04_LOTES', '05_HERRAMIENTA', '06_MANUAL',
+  '07_CARTERAS_OPERATIVAS', '07_CARTERAS_OPERATIVAS/01_VIGENTE', '07_CARTERAS_OPERATIVAS/02_HISTORICO', '08_SOLICITUDES_CERTIFICADOS'];
 
 async function crearCarpeta(rel) {
   const partes = (M.cfg.carpeta + (rel ? '/' + rel : '')).split('/');
@@ -342,6 +343,8 @@ async function actualizarDesdeSharePoint() {
     await abrirRegistro();
     try { await leerEmitidos(); } catch (e) { M.emitidosNums = null; }
     try { S.oficial = await leerExcelOficial(); } catch (e) { S.oficial = { error: e.message }; }
+    if (typeof leerCarteras === 'function') { try { await leerCarteras(); } catch (e) { aviso('No se pudieron leer las carteras: ' + e.message, 'warn'); } }
+    if (typeof Pn !== 'undefined') Pn.actualizado = new Date();
     M.leido = true;
   } catch (e) {
     aviso('No se pudo leer la carpeta de SharePoint: ' + e.message + ' Revisa tu conexión y pulsa "Leer la carpeta otra vez".', 'error');

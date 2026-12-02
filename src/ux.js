@@ -100,6 +100,9 @@ function uxActualizar() {
   $('#btn-muestra').textContent = hechas ? 'Ver otro ejemplo' : 'Ver un ejemplo';
   $('#btn-muestra').disabled = !listos;
   $('#subtitulo').textContent = `Ejercicio ${ejercicioActual()}`;
+  if (enSesion() && typeof refrescarModulo === 'function' && Pn.mod) {
+    if (['emision', 'envios', 'fuentes'].includes(Pn.mod)) pintarContexto(); else refrescarModulo();
+  }
   const creado = !$('#post-crear').hidden;
   $('#btn-a-paso4').hidden = !creado;
   $('#form-crear').hidden = creado;
@@ -114,9 +117,11 @@ function uxSesion(dentro) {
   const activo = dentro || U.local;
   $('#bienvenida').hidden = activo;
   $('#pasos').hidden = !activo;
+  $('#menu').hidden = !dentro; document.querySelector('main').classList.toggle('con-menu', dentro);
+  if (!dentro) { $('#contexto').hidden = true; for (const m of document.querySelectorAll('.modulo')) m.hidden = m.id !== 'mod-emision'; }
   if (!activo) { for (let k = 1; k <= 4; k++) $('#paso' + k).hidden = true; return; }
   $('#det-zona').open = !dentro;
-  irA(U.paso);
+  if (dentro && typeof irModulo === 'function') irModulo(Pn.mod || 'panel'); else irA(U.paso);
   if (dentro && !M.leido && !M.leyendo) actualizarDesdeSharePoint();
 }
 
