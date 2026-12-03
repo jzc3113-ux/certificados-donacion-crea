@@ -18,31 +18,46 @@ function pasoPermitido(k) {
   return false;
 }
 
-/* Cobertura: qué meses tienen pagos exitosos por plataforma. */
+/* Cobertura por plataforma y mes. Distingue: hay pagos exitosos (✓), hay reporte pero ningún pago exitoso (○),
+   no hay ningún dato del mes (!), y el último mes con datos cubierto solo en parte (◐). */
 function cobertura() {
   const P = params();
   const anio = P.desde ? P.desde.y : new Date().getFullYear();
   const hoy = new Date();
   const mesHoy = hoy.getFullYear() > anio ? 12 : hoy.getFullYear() < anio ? 0 : hoy.getMonth() + 1;
-  const filas = []; const faltan = [];
+  const filas = []; const faltan = []; const parciales = []; const sinExito = [];
   for (const [clave, nombre] of PLATAFORMAS) {
-    const n = Array(13).fill(0);
-    for (const p of S.pagos.values()) if (p.ok && p.plataforma === clave && p.f && p.f.y === anio) n[p.f.m]++;
-    const primero = n.findIndex((x, i) => i > 0 && x > 0);
-    const celdas = [];
-    const huecos = [];
+    const n = Array(13).fill(0), filasMes = Array(13).fill(0), diaMax = Array(13).fill(0);
+    let ultimo = null;
+    for (const p of S.pagos.values()) {
+      if (p.plataforma !== clave || !p.f || p.f.y !== anio) continue;
+      filasMes[p.f.m]++; diaMax[p.f.m] = Math.max(diaMax[p.f.m], p.f.d);
+      if (p.ok) { n[p.f.m]++; if (!ultimo || fkey(p.f) > fkey(ultimo)) ultimo = p.f; }
+    }
+    const primero = filasMes.findIndex((x, i) => i > 0 && x > 0);
+    // Parcial: el último mes con datos llega a un día bastante menor que el día de cobro habitual de los meses anteriores
+    // (p. ej. un reporte descargado el 11 de marzo cuando los cobros llegan hasta fin de mes). Los cobros que siempre caen a inicio de mes no se marcan.
+    const previos = diaMax.slice(1, ultimo ? ultimo.m : 1).filter(Boolean).sort((a, b) => a - b);
+    const habitual = previos.length >= 2 ? previos[Math.floor(previos.length / 2)] : 0;
+    const parcial = ultimo && habitual && diaMax[ultimo.m] < habitual - 3 && !(anio === hoy.getFullYear() && ultimo.m === mesHoy) ? ultimo.m : 0;
+    const celdas = []; const huecos = []; const vacios = [];
     for (let m = 1; m <= 12; m++) {
-      if (n[m]) celdas.push(`<span class="mes ok" title="${n[m]} pagos">✓</span>`);
+      if (n[m] && m === parcial) celdas.push(`<span class="mes parcial" title="Datos solo hasta el ${ultimo.d}/${m}">◐</span>`);
+      else if (n[m]) celdas.push(`<span class="mes ok" title="${n[m]} pagos exitosos">✓</span>`);
+      else if (filasMes[m]) { celdas.push(`<span class="mes vacio" title="Hay reporte (${filasMes[m]} filas), pero ningún pago exitoso">○</span>`); vacios.push(MESES_CORTOS[m - 1]); }
       else if (m > mesHoy) celdas.push('<span class="mes futuro">·</span>');
-      else if (primero < 0 || m < primero) celdas.push('<span class="mes futuro" title="Sin pagos">–</span>');
-      else { celdas.push('<span class="mes falta" title="Sin pagos este mes">!</span>'); huecos.push(MESES_CORTOS[m - 1]); }
+      else if (primero < 0 || m < primero) celdas.push('<span class="mes futuro" title="Sin datos">–</span>');
+      else { celdas.push('<span class="mes falta" title="No hay ningún dato de este mes">!</span>'); huecos.push(MESES_CORTOS[m - 1]); }
     }
     if (primero < 0) faltan.push(`${nombre}: no hay ningún reporte`);
     else if (huecos.length) faltan.push(`${nombre}: ${huecos.join(', ')}`);
+    if (parcial) parciales.push(`${nombre}: ${MESES_CORTOS[parcial - 1]} solo hasta el día ${ultimo.d}`);
+    if (vacios.length) sinExito.push(`${nombre}: ${vacios.join(', ')}`);
     filas.push(`<tr><td>${nombre}</td>${celdas.map((c) => `<td>${c}</td>`).join('')}</tr>`);
   }
-  return { anio, faltan, html: `<div class="tabla-scroll" style="margin-bottom:6px"><table class="cob"><thead><tr><th>Pagos ${anio}</th>${MESES_CORTOS.map((m) => `<th>${m}</th>`).join('')}</tr></thead><tbody>${filas.join('')}</tbody></table></div>
-    <p class="small muted" style="margin:0 0 14px"><span class="mes ok" style="width:20px;height:20px;line-height:20px">✓</span> hay pagos · <span class="mes falta" style="width:20px;height:20px;line-height:20px">!</span> no hay pagos ese mes · <span class="mes futuro">·</span> todavía no llega</p>` };
+  const ley = (cls, s, t) => `<span class="mes ${cls}" style="width:20px;height:20px;line-height:20px">${s}</span> ${t}`;
+  return { anio, faltan, parciales, sinExito, html: `<div class="tabla-scroll" style="margin-bottom:6px"><table class="cob"><thead><tr><th>Pagos ${anio}</th>${MESES_CORTOS.map((m) => `<th>${m}</th>`).join('')}</tr></thead><tbody>${filas.join('')}</tbody></table></div>
+    <p class="small muted" style="margin:0 0 14px">${ley('ok', '✓', 'hay pagos exitosos')} · ${ley('parcial', '◐', 'mes cubierto en parte')} · ${ley('vacio', '○', 'hay reporte, pero ningún pago exitoso')} · ${ley('falta', '!', 'no hay ningún dato del mes')} · <span class="mes futuro">·</span> todavía no llega</p>` };
 }
 
 function pintarEstado1() {
@@ -58,8 +73,12 @@ function pintarEstado1() {
   const it = [];
   const exitosos = [...S.pagos.values()].filter((p) => p.ok && p.f && p.f.y === c.anio).length;
   it.push(c.faltan.length
-    ? ['warn', 'Revisa si faltan reportes', `Meses sin pagos — ${c.faltan.map(esc).join(' · ')}. Si falta un reporte, descárgalo de la plataforma, guárdalo en <b>01_REPORTES</b> y pulsa <b>Leer la carpeta otra vez</b>. Si de verdad no hubo pagos ese mes, puedes continuar.`]
+    ? ['warn', 'Revisa si faltan reportes', `Meses sin ningún dato — ${c.faltan.map(esc).join(' · ')}. Si falta un reporte, descárgalo de la plataforma, guárdalo en <b>01_REPORTES</b> y pulsa <b>Leer la carpeta otra vez</b>. Si de verdad no hubo pagos ese mes, puedes continuar.`]
     : ['ok', `Reportes completos: ${exitosos.toLocaleString('es-PE')} pagos exitosos en ${c.anio}`, 'Ya se quitaron los pagos rechazados, fallidos, reembolsados y repetidos.']);
+  if (c.parciales.length) it.push(['warn', 'Hay meses cubiertos solo en parte', `${c.parciales.map(esc).join(' · ')}. Los certificados de ese mes quedarían incompletos: descarga el reporte del mes completo.`]);
+  if (c.sinExito.length) it.push(['info', 'Meses con reporte pero sin pagos exitosos', `${c.sinExito.map(esc).join(' · ')}. El reporte existe; todos sus cobros fueron rechazados o fallidos.`]);
+  if (S.cambiosEstado.length) it.push(['warn', `${S.cambiosEstado.length} transacción(es) cambiaron de estado entre reportes`, 'Se usa el estado del reporte más reciente. Revísalas en <b>Calidad de datos</b>.']);
+  if (S.suscripciones) it.push(['info', `${S.suscripciones.toLocaleString('es-PE')} fila(s) de reportes de suscripciones`, 'Son afiliaciones, no cobros: no suman montos.']);
   it.push(S.base.size
     ? ['ok', `Base de correos: ${S.base.size.toLocaleString('es-PE')} personas`, 'De aquí salen los correos y nombres de los donantes.']
     : ['warn', 'No se encontró la base de correos', 'Debe estar en <b>02_BASE_DONANTES</b>. Sin ella, muchas personas quedarán sin correo.']);

@@ -27,11 +27,13 @@ function refrescarModulo() {
   else if (Pn.mod === 'donantes') pintarDonantes();
   else if (Pn.mod === 'carteras') pintarCarteras();
   else if (Pn.mod === 'ayuda') pintarAyuda();
+  else if (Pn.mod === 'calidad') pintarCalidad();
+  else if (Pn.mod === 'cierre') pintarCierre();
 }
 
 /* La lista de donantes del ejercicio se recalcula solo cuando cambian los pagos o el ejercicio (no altera selecciones). */
 function asegurarConsolidado() {
-  const clave = `${S.pagos.size}|${$('#p-desde').value}|${$('#p-hasta').value}|${S.emitidos.size}`;
+  const clave = `${S.version}|${S.corrVersion || 0}|${S.pagos.size}|${$('#p-desde').value}|${$('#p-hasta').value}|${S.emitidos.size}|${(Pn.segmentos || []).length}`;
   if (S.pagos.size && clave !== Pn.clave) { consolidar(); Pn.clave = clave; }
 }
 
@@ -71,10 +73,14 @@ function certificados({ incluirPrueba = false } = {}) {
       let envio = 'pendiente';
       if (l.prueba) envio = 'prueba';
       else if (r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO')) envio = 'enviado';
+      else if (l.confirmados && l.confirmados.has(archivoConfirmacion(f.numero_certificado))) envio = 'enviado';
       else if (r && r.estado === 'ENVIANDO') envio = 'duda';
       else if (!correoValido(f.correo)) envio = 'sincorreo';
       else if (r && r.estado === 'ERROR') envio = 'error';
-      out.push({ f, l, envio, reg: r, ejercicio: anioDe(f.periodo_desde) || l.ejercicio, doc: normDoc(f.documento), monto: Number(f.monto_total) || 0, emision: fecha(f.fecha_emision), envioFecha: r && r.fecha_envio ? fecha(r.fecha_envio) : null });
+      const ejercicio = anioDe(f.periodo_desde) || l.ejercicio; const emision = fecha(f.fecha_emision);
+      // Parcial: emitido antes de que termine el ejercicio (no puede incluir todo el año). Anual: emitido con el ejercicio cerrado.
+      const tipo = emision && ejercicio && emision.y > ejercicio ? 'Anual' : 'Parcial';
+      out.push({ f, l, envio, reg: r, ejercicio, tipo, doc: normDoc(f.documento), monto: Number(f.monto_total) || 0, emision, envioFecha: r && r.fecha_envio ? fecha(r.fecha_envio) : null });
     }
   }
   return out;
@@ -119,13 +125,15 @@ function indicadores() {
   const eleg = cuenta('LISTO'), obs = cuenta('REVISAR');
   const denominador = new Set([...docsCert, ...eleg.map((d) => d.doc), ...obs.map((d) => d.doc)]).size;
   const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+  // Con filtro de plataforma, el monto es solo lo pagado por esa plataforma (no el total del donante).
+  const montoD = (d) => (Pn.plataforma ? Math.round(d.pagos.filter((p) => p.plataforma === Pn.plataforma).reduce((t, p) => t + p.monto, 0) * 100) / 100 : d.total);
   const sinDoc = S.sinDoc.filter((p) => !Pn.plataforma || p.plataforma === Pn.plataforma);
   const hay = S.pagos.size > 0;
   const desaf = cartera('desafiliados'); const solic = cartera('solicitudes');
   return {
     E, U, certs, hay,
     identificados: hay ? U.length : null, elegibles: hay ? eleg.length : null, observados: hay ? obs.length : null,
-    certificable: hay ? sum(U, (d) => d.total) : null, pendMonto: hay ? sum(eleg, (d) => d.total) : null,
+    certificable: hay ? sum(U, montoD) : null, pendMonto: hay ? sum(eleg, montoD) : null, porPlataforma: !!Pn.plataforma,
     emitidos: M.lotes ? docsCert.size : null, certificado: M.lotes ? sum(certs, (c) => c.monto) : null,
     avance: denominador ? docsCert.size / denominador : null, denominador,
     enviados: certs.filter((c) => c.envio === 'enviado').length, pendEnvio: certs.filter((c) => c.envio === 'pendiente').length,
@@ -182,6 +190,7 @@ function alertas(I) {
   const raros = S.archivos.filter((a) => a.tipo === 'DESCONOCIDO').length;
   if (raros) A.push(['advertencia', `${raros} archivo(s) no reconocidos`, 'No se usan. Suelen ser archivos abiertos y guardados en Excel o que no son reportes.', ir('fuentes', 'Ver')]);
   if (!S.base.size && S.pagos.size) A.push(['advertencia', 'No hay base de correos', 'Sin ella muchas personas quedarán sin correo. Va en 02_BASE_DONANTES.', ir('fuentes', 'Ver')]);
+  if (typeof tareasBandeja === 'function') A.push(...tareasBandeja(I));
   const orden = { critico: 0, advertencia: 1, info: 2 };
   return A.sort((a, b) => orden[a[0]] - orden[b[0]]);
 }
@@ -215,7 +224,7 @@ function pintarPanel() {
   </div>
   <div class="grid-kpi">
     ${kpi('identificados', I.identificados === null ? null : fmt(I.identificados), I.certificable === null ? '' : `${soles(I.certificable)} en aportes válidos`, 'data-ir-mod="donantes" data-estado=""', true)}
-    ${kpi('emitidos', I.emitidos === null ? null : fmt(I.emitidos), I.certificado === null ? '' : `${soles(I.certificado)} certificados`, 'data-ir-mod="historico"', true)}
+    ${kpi('emitidos', I.emitidos === null ? null : fmt(I.emitidos), I.certificado === null ? '' : `${soles(I.certificado)} certificados${I.porPlataforma ? ' (certificados completos, todas sus plataformas)' : ''}`, 'data-ir-mod="historico"', true)}
     ${kpi('avance', avance, avance === null ? '' : `<span class="barra-avance"><i style="width:${Math.round(I.avance * 100)}%"></i></span>${fmt(I.emitidos)} de ${fmt(I.denominador)} personas`, 'data-ir-mod="historico"', true)}
     ${kpi('enviados', fmt(I.enviados), `de ${fmt(certs.length)} emitidos · enviado ≠ entregado`, 'data-ir-mod="historico" data-estado="enviado"', true)}
   </div>
@@ -224,7 +233,7 @@ function pintarPanel() {
     ${kpi('elegibles', I.elegibles === null ? null : fmt(I.elegibles), I.pendMonto === null ? '' : soles(I.pendMonto), 'data-ir-mod="donantes" data-estado="LISTO"')}
     ${kpi('observados', I.observados === null ? null : fmt(I.observados), 'requieren corrección', 'data-ir-mod="donantes" data-estado="REVISAR"')}
     ${kpi('sindni', I.sindni === null ? null : fmt(I.sindni), I.sindni ? soles(I.sindniMonto) : '', 'data-ir-mod="emision" data-paso="2"')}
-    ${kpi('certificable', I.certificable === null ? null : soles(I.certificable), 'aportes brutos, sin comisiones', 'data-ir-mod="donantes" data-estado=""')}
+    ${kpi('certificable', I.certificable === null ? null : soles(I.certificable), I.porPlataforma ? `solo lo pagado por ${esc(Pn.plataforma)}, bruto` : 'aportes brutos, sin comisiones', 'data-ir-mod="donantes" data-estado=""')}
   </div>
   <div class="grupo-t">Envíos</div>
   <div class="grid-kpi">
@@ -249,7 +258,7 @@ function pintarPanel() {
     }).join('')}</tbody></table>` : `<p class="vacio">${ND}</p>`}
       <p class="small muted" style="margin-bottom:0">Última lectura de fuentes: ${Pn.actualizado ? Pn.actualizado.toLocaleString('es-PE') : ND}</p></div>
   </div>
-  <div class="tarjeta" style="margin-top:14px"><h3>Alertas y tareas pendientes</h3>${A.length ? A.map(([n, t, d, acc]) => `<div class="alerta"><span class="nivel ${n}">${n === 'critico' ? 'Crítico' : n === 'advertencia' ? 'Advertencia' : 'Info'}</span><div style="flex:1"><b>${t}</b><div class="small muted">${d}</div></div>${acc}</div>`).join('') : '<p class="muted">No hay alertas. ✓</p>'}</div>
+  <div class="tarjeta" style="margin-top:14px" id="bandeja"><h3>Mi bandeja de trabajo</h3><p class="small muted" style="margin-top:-6px">Lo que necesita una acción tuya, de lo más urgente a lo informativo. Cada botón abre la lista para resolverlo.</p>${A.length ? A.map(([n, t, d, acc]) => `<div class="alerta"><span class="nivel ${n}">${n === 'critico' ? 'Crítico' : n === 'advertencia' ? 'Advertencia' : 'Info'}</span><div style="flex:1"><b>${t}</b><div class="small muted">${d}</div></div>${acc}</div>`).join('') : '<p class="muted">No hay alertas. ✓</p>'}</div>
   <details class="mas"><summary>¿Qué significa cada indicador?</summary><table><thead><tr><th>Indicador</th><th>Definición</th><th>Fuente</th></tr></thead><tbody>${Object.values(DICC).map(([t, d, f]) => `<tr><td><b>${t}</b></td><td>${d}</td><td>${f}</td></tr>`).join('')}</tbody></table></details>`;
 }
 
@@ -289,7 +298,10 @@ function pintarHistorico() {
 function pintarDonantes() {
   const D = Pn.don; const q = sinTildes(D.q); const E = anioEj();
   const certPorDoc = new Map(); for (const c of certificados()) { const l = certPorDoc.get(c.doc) || []; l.push(c); certPorDoc.set(c.doc, l); }
-  const lista = universo().filter((d) => (!D.estado || (D.estado === 'SINCORREO' ? d.estado === 'LISTO' && d.obsEnvio : d.estado === D.estado)) &&
+  // Segmento (predefinido o guardado): se recalcula en cada visita con las fuentes actuales.
+  const seg = D.seg && typeof docsSegmento === 'function' ? docsSegmento(D.seg) : null;
+  const universoSeg = seg ? [...universo().filter((d) => seg.docs.has(d.doc)), ...seg.extra] : universo();
+  const lista = universoSeg.filter((d) => (!D.estado || (D.estado === 'SINCORREO' ? d.estado === 'LISTO' && d.obsEnvio : d.estado === D.estado)) &&
     (!q || sinTildes(`${d.nombre} ${d.doc} ${d.correo} ${(certPorDoc.get(d.doc) || []).map((c) => c.f.numero_certificado).join(' ')}`).includes(q)));
   const POR = 50; const pags = Math.max(1, Math.ceil(lista.length / POR)); D.pag = Math.min(D.pag, pags - 1);
   const opt = (v, t) => `<option value="${v}" ${D.estado === v ? 'selected' : ''}>${t}</option>`;
@@ -298,19 +310,22 @@ function pintarDonantes() {
   <div class="filtros">
     <div class="campo"><label for="d-q">Buscar</label><input id="d-q" value="${esc(D.q)}" placeholder="Nombre, DNI, correo o N.º de certificado"></div>
     <div class="campo"><label for="d-estado">Estado</label><select id="d-estado">${opt('', 'Todos')}${opt('LISTO', 'Pendientes de emisión (elegibles)')}${opt('REVISAR', 'Observados')}${opt('EMITIDO', 'Con certificado del ejercicio')}${opt('SINCORREO', 'Elegibles sin correo o con varios')}</select></div>
+    ${typeof opcionesSegmentos === 'function' ? `<div class="campo"><label for="d-seg">Segmento</label><select id="d-seg">${opcionesSegmentos(D.seg)}</select></div>
+    <button class="sec" id="seg-guardar" title="Guarda esta combinación de filtros para usarla después">Guardar como segmento</button>${D.seg && D.seg.startsWith('g:') ? '<button class="link" id="seg-borrar">Quitar este segmento guardado</button>' : ''}` : ''}
     <button class="sec" id="exp-don" ${lista.length ? '' : 'disabled'}>Exportar a CSV</button>
   </div>
   <p class="small"><b>${fmt(lista.length)}</b> persona(s) · <b>${soles(lista.reduce((t, d) => t + d.total, 0))}</b> en aportes válidos</p>
   ${S.donantes.length ? `<div class="tabla-scroll"><table><thead><tr><th>Nombre</th><th>DNI</th><th class="num">Pagos</th><th class="num">Aportes ${E}</th><th>Plataformas</th><th>Certificado ${E}</th><th>Observaciones</th><th></th></tr></thead><tbody>
   ${lista.slice(D.pag * POR, D.pag * POR + POR).map((d) => `<tr><td>${esc(d.nombre)}</td><td>${esc(d.doc)}</td><td class="num">${d.pagos.length}</td><td class="num">${soles(d.total)}</td><td class="small">${esc(d.plataformas)}</td>
-    <td>${d.emitido ? `<span class="etq ok">${esc(d.emitido)}</span>` : d.estado === 'LISTO' ? '<span class="etq warn">Pendiente</span>' : '<span class="etq mal">Observado</span>'}</td>
+    <td>${d.emitido ? `<span class="etq ok">${esc(d.emitido)}</span>` : d.estado === 'LISTO' ? '<span class="etq warn">Pendiente</span>' : d.estado === 'HISTORICO' ? `<span class="etq">Sin aportes ${E}</span>` : '<span class="etq mal">Observado</span>'}</td>
     <td class="small">${[...d.obs, d.obsEnvio].filter(Boolean).map(esc).join('<br>')}</td><td><button class="sec" data-ficha="${esc(d.doc)}" style="padding:5px 12px">Ficha</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">Nadie con estos filtros.</td></tr>'}
   </tbody></table></div><div>${pags > 1 ? Array.from({ length: pags }, (_, k) => `<button class="pag ${k === D.pag ? 'act' : ''}" data-dpag="${k}">${k + 1}</button>`).join('') : ''}</div>`
     : `<p class="vacio-mod">${ND}: todavía no se leyeron reportes de pago.</p>`}`;
   Pn.donLista = lista;
 }
 
-function abrirFicha(doc) {
+function abrirFicha(doc, tab) {
+  if (typeof abrirFichaV2 === 'function') return abrirFichaV2(doc, tab); // ficha por pestañas (calidad.js)
   const d = S.donantes.find((x) => x.doc === doc);
   const porAnio = new Map();
   for (const p of S.pagos.values()) if (p.ok && p.doc === doc && p.f) { const a = porAnio.get(p.f.y) || { n: 0, monto: 0, plat: new Set() }; a.n++; a.monto += p.monto; a.plat.add(p.plataforma); porAnio.set(p.f.y, a); }
@@ -380,13 +395,14 @@ function panelIniciar() {
     if (t.dataset.irMod) {
       const m = t.dataset.irMod;
       if (m === 'historico') { Pn.hist = { anio: String(anioEj()), estado: t.dataset.estado || '', q: '', pag: 0, lote: t.dataset.lote || '' }; if (t.dataset.lote) Pn.hist.anio = ''; }
-      if (m === 'donantes') Pn.don = { estado: t.dataset.estado || '', q: '', pag: 0 };
+      if (m === 'donantes') Pn.don = { estado: t.dataset.estado || '', q: '', pag: 0, seg: t.dataset.dseg || '' };
+      if (m === 'calidad' && typeof Q !== 'undefined') Q.tile = t.dataset.tile || Q.tile;
       if (m === 'carteras') Pn.segVer = t.dataset.seg || '';
       $('#ficha').hidden = true;
       irModulo(m, { paso: t.dataset.paso ? +t.dataset.paso : undefined });
       return;
     }
-    if (t.dataset.ficha) { abrirFicha(t.dataset.ficha); return; }
+    if (t.dataset.ficha) { abrirFicha(t.dataset.ficha, t.dataset.tab); return; }
     if (t.dataset.segVer !== undefined) { Pn.segVer = t.dataset.segVer; pintarCarteras(); if (Pn.segVer) $('#detalle-seg').scrollIntoView({ behavior: 'smooth' }); return; }
     if (t.dataset.expSin) { exportarSinCoincidencia(t.dataset.expSin); return; }
     if (t.dataset.hpag) { Pn.hist.pag = +t.dataset.hpag; pintarHistorico(); return; }

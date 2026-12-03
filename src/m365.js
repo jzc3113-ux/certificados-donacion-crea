@@ -156,18 +156,20 @@ async function abrirRegistro() {
   const base = `${M.driveBase}/items/${item.id}/workbook/tables/Envios`;
   const filas = (await graph('GET', `${base}/rows`)).value || [];
   const porNumero = new Map();
+  const todas = [];
   const pruebaLotes = new Set();
   for (const f of filas) {
     const v = f.values[0];
     const reg = Object.fromEntries(REG_COLS.map((c, i) => [c, v[i]]));
     if (!reg.numero_certificado) continue;
+    todas.push(reg);
     if (reg.estado === 'PRUEBA_ENVIADA') pruebaLotes.add(reg.lote);
     const previo = porNumero.get(reg.numero_certificado);
     // Prevalece el estado más avanzado: ENVIADO > ENVIANDO > ERROR > PRUEBA
     const rango = { REENVIADO: 5, ENVIADO: 4, ENVIANDO: 3, ERROR: 2, PRUEBA_ENVIADA: 1 };
     if (!previo || (rango[reg.estado] || 0) >= (rango[previo.estado] || 0)) porNumero.set(reg.numero_certificado, { ...reg, index: f.index });
   }
-  M.registro = { base, porNumero, pruebaLotes };
+  M.registro = { base, porNumero, pruebaLotes, todas };
   return M.registro;
 }
 async function registrar(valores) {
@@ -328,30 +330,59 @@ async function actualizarDesdeSharePoint() {
     // Las carteras se leen primero y por separado: un problema con un reporte no debe impedir su importación.
     if (typeof leerCarteras === 'function') { try { await leerCarteras(); } catch (e) { Pn.importacion = { estado: 'error', mensaje: 'No se pudieron leer las carteras: ' + e.message, archivos: [] }; } }
     const grupos = [RUTAS.reportes, RUTAS.base, RUTAS.control, RUTAS.herramienta];
-    let n = 0;
+    const items = [];
     for (const g of grupos) {
       for (const it of await listarTodo(g)) {
-        if (/^~\$/.test(it.name) || /^(Registro|Emitidos) certificados \d{4}\.xlsx$/i.test(it.name)) continue;
+        if (/^~\$/.test(it.name) || /^(Registro|Emitidos) certificados \d{4}\.xlsx$/i.test(it.name) || /^Correcciones_Manuales\.xlsx$/i.test(it.name)) continue;
         if (g === RUTAS.herramienta && !/^plantilla_(personas|empresas)\.pdf$/i.test(it.name)) continue;
         if (!/\.(csv|xlsx|xlsm|pdf)$/i.test(it.name)) continue;
-        if (S.archivos.some((a) => a.ruta === it.rel)) continue;
-        $('#cargando').textContent = `⏳ Leyendo ${it.rel} (${n + 1})…`;
+        items.push(it);
+      }
+    }
+    // Firma de cada archivo: si alguno se reemplazó (mismo nombre y ruta), apareció o se quitó, se relee TODO desde cero.
+    const firma = (it) => [it.id, it.cTag || it.eTag || '', it.size || 0, it.lastModifiedDateTime || ''].join('|');
+    const nuevas = new Map(items.map((it) => [it.rel, firma(it)]));
+    const antes = M.firmas || new Map();
+    const cambios = { actualizados: [], nuevos: [], quitados: [...antes.keys()].filter((r) => !nuevas.has(r)) };
+    for (const [r, f] of nuevas) { if (!antes.has(r)) cambios.nuevos.push(r); else if (antes.get(r) !== f) cambios.actualizados.push(r); }
+    const hayCambios = !M.firmas || cambios.nuevos.length || cambios.actualizados.length || cambios.quitados.length;
+    if (hayCambios) {
+      reiniciarDatos();
+      M.bytes = M.bytes || new Map();
+      // Orden: del archivo más antiguo al más reciente, para que una transacción repetida quede con su último estado.
+      items.sort((a, b) => String(a.lastModifiedDateTime || '').localeCompare(String(b.lastModifiedDateTime || '')) || a.rel.localeCompare(b.rel));
+      let n = 0;
+      for (const it of items) {
+        $('#cargando').textContent = `⏳ Leyendo ${it.rel} (${n + 1} de ${items.length})…`;
         try {
-          const bytes = await descargar(it);
+          const cache = M.bytes.get(it.rel);
+          const bytes = cache && cache.firma === firma(it) ? cache.bytes : await descargar(it);
+          M.bytes.set(it.rel, { firma: firma(it), bytes });
           if (/\.pdf$/i.test(it.name)) { await cargarPlantilla(comoArchivo(it.name, bytes), /empresa/i.test(it.name) ? 'empresas' : 'personas'); continue; }
-          const info = await cargarArchivo(comoArchivo(it.name, bytes));
-          info.ruta = it.rel;
+          const arch = comoArchivo(it.name, bytes); arch.orden = Date.parse(it.lastModifiedDateTime || '') || n;
+          const info = await cargarArchivo(arch);
+          info.ruta = it.rel; info.modificado = it.lastModifiedDateTime || '';
+          if (M.firmas && cambios.actualizados.includes(it.rel)) info.mensaje = ('Se reemplazó desde la última lectura: se volvió a leer. ' + (info.mensaje || '')).trim();
         } catch (e) {
           // Un archivo con problemas no detiene la lectura de los demás: queda listado con su error.
           S.archivos.push({ nombre: it.name, ruta: it.rel, tipo: 'DESCONOCIDO', tipoTexto: 'Error al leer', filas: 0, exitosos: 0, mensaje: e.message });
         }
         n++;
       }
+      for (const r of [...M.bytes.keys()]) if (!nuevas.has(r)) M.bytes.delete(r);
+      for (const f of S.locales) { try { await cargarArchivo(f); } catch (e) { /* ya se avisó al cargarlo */ } }
+      if (M.firmas && (cambios.actualizados.length || cambios.quitados.length)) {
+        aviso(`Se releyeron las fuentes: ${cambios.actualizados.length} archivo(s) reemplazado(s), ${cambios.nuevos.length} nuevo(s), ${cambios.quitados.length} quitado(s). Los datos de los archivos quitados ya no se usan.`, 'info');
+      }
+      M.firmas = nuevas;
     }
+    M.cambiosFuentes = cambios;
+    if (typeof leerCorrecciones === 'function') { try { await leerCorrecciones(); } catch (e) { S.correccionesError = e.message; } }
     await leerLotes();
     await abrirRegistro();
     try { await leerEmitidos(); } catch (e) { M.emitidosNums = null; }
     try { S.oficial = await leerExcelOficial(); } catch (e) { S.oficial = { error: e.message }; }
+    if (typeof leerSegmentos === 'function') { await leerSegmentos(); await leerCierre(ejercicioActual()); }
     if (typeof Pn !== 'undefined') Pn.actualizado = new Date();
     M.leido = true;
   } catch (e) {
@@ -385,7 +416,27 @@ async function leerLotes() {
     }
     const pdfs = new Map((await listar(c.rel + '/certificados')).map((h) => [h.name, h]));
     const faltan = filas.filter((f) => !pdfs.has(f.archivo));
-    M.lotes.push({ nombre: c.name, rel: c.rel, filas, pdfs, prueba, ejercicio, faltan, reporteItem: hijos.find((h) => h.name === 'filas_para_REPORTE.txt') || null });
+    // Envíos que Microsoft aceptó pero que no se pudieron anotar en el registro (ver confirmarRegistro).
+    const confirmados = new Set(hijos.some((h) => h.name === 'confirmaciones' && h.folder) ? (await listar(c.rel + '/confirmaciones')).map((h) => h.name.replace(/\.txt$/, '')) : []);
+    M.lotes.push({ nombre: c.name, rel: c.rel, filas, pdfs, prueba, ejercicio, faltan, confirmados, reporteItem: hijos.find((h) => h.name === 'filas_para_REPORTE.txt') || null });
+  }
+}
+
+/* ------------------------------------------------------------ reserva de numeración */
+/* Antes de crear un lote oficial se crea 04_LOTES/_reservas/<número>.txt en modo "fallar si existe":
+   SharePoint garantiza que solo una persona lo logra. Una reserva de más de 2 horas sin lote se considera abandonada. */
+async function reservarNumero(n, cantidad) {
+  const rel = `${RUTAS.lotes}/_reservas/${n}.txt`;
+  const texto = new TextEncoder().encode(`numero_inicial: ${SERIE}${n}\ncantidad: ${cantidad}\nreservado_por: ${M.yo ? (M.yo.mail || M.yo.userPrincipalName) : ''}\nfecha: ${new Date().toISOString()}\n`);
+  try { await subir(rel, texto, false); return; }
+  catch (e) {
+    if (e.status !== 409) throw e;
+    const it = await graph('GET', rutaDrive(rel)).catch(() => null);
+    const edad = it && it.lastModifiedDateTime ? Date.now() - Date.parse(it.lastModifiedDateTime) : 0;
+    const usado = M.lotes.some((l) => !l.prueba && l.filas.some((f) => f.numero_certificado === SERIE + n));
+    if (!usado && edad > 2 * 3600e3) { await subir(rel, texto, true); return; }
+    const err = new Error(`Otra persona reservó el N.º ${SERIE}${n} ${edad ? `hace ${Math.max(1, Math.round(edad / 60000))} min` : 'hace poco'} y está creando certificados con ese número. No se creó nada. Espera unos minutos, pulsa "Leer la carpeta otra vez" y vuelve a intentarlo.`);
+    err.cambioNumero = true; throw err;
   }
 }
 
@@ -402,6 +453,7 @@ async function generarEnSharePoint() {
       const e = new Error(`Mientras tanto se emitió el N.º ${SERIE}${o.max} en el Excel oficial. Actualicé el número a ${$('#p-numero').value}: revísalo y vuelve a pulsar Crear. No se creó nada.`); e.cambioNumero = true; throw e;
     }
   }
+  if (!esPrueba) await reservarNumero(siguienteNumero(), seleccionados().length);
   const L = await prepararLote();
   const rel = `${RUTAS.lotes}/${L.nombreLote}`;
   $('#progreso-texto').textContent = 'Guardando en SharePoint…';
@@ -436,11 +488,49 @@ function pendientesDe(lote) {
   for (const f of lote.filas) {
     const r = reg.get(f.numero_certificado);
     if (r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO')) enviados.push(f);
+    else if (lote.confirmados && lote.confirmados.has(archivoConfirmacion(f.numero_certificado))) enviados.push(f);
     else if (r && r.estado === 'ENVIANDO') inciertos.push(f);
     else if (!correoValido(f.correo)) sinCorreo.push(f);
     else pend.push(f);
   }
   return { pend, inciertos, enviados, sinCorreo };
+}
+
+/* Si Microsoft aceptó el correo pero el registro falla, se reintenta y, si sigue fallando, se deja una confirmación
+   en la carpeta del lote (otra vía de escritura). Así el correo nunca se vuelve a enviar y luego se regulariza el registro. */
+const archivoConfirmacion = (num) => String(num).replace(/[^\w.-]+/g, '_');
+const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+async function confirmarRegistro(lote, valores, idx) {
+  let ultimo;
+  for (let k = 0; k < 3; k++) {
+    try { if (idx === null || idx === undefined) await registrar(valores); else await actualizarFila(idx, valores); return true; }
+    catch (e) { ultimo = e; await espera(600 * (k + 1)); }
+  }
+  try {
+    await subir(`${lote.rel}/confirmaciones/${archivoConfirmacion(valores.numero_certificado)}.txt`,
+      new TextEncoder().encode(Object.entries(valores).map(([k, v]) => `${k}: ${v == null ? '' : v}`).join('\n') + `\nerror_registro: ${ultimo && ultimo.message}\n`), true);
+    (lote.confirmados = lote.confirmados || new Set()).add(archivoConfirmacion(valores.numero_certificado));
+  } catch (e2) {
+    try { const l = JSON.parse(localStorage.getItem('cd_envios_sin_registrar') || '[]'); l.push(valores); localStorage.setItem('cd_envios_sin_registrar', JSON.stringify(l)); } catch (e3) { /* nada */ }
+  }
+  return false;
+}
+/* Pasa al registro los envíos confirmados que no quedaron anotados. No envía ningún correo. */
+function sinRegistrar(l) {
+  const reg = M.registro ? M.registro.porNumero : new Map();
+  return l.filas.filter((f) => l.confirmados && l.confirmados.has(archivoConfirmacion(f.numero_certificado)) && !(reg.get(f.numero_certificado) && ['ENVIADO', 'REENVIADO'].includes(reg.get(f.numero_certificado).estado)));
+}
+async function regularizarRegistro(nombreLote) {
+  const lote = M.lotes.find((l) => l.nombre === nombreLote);
+  await abrirRegistro();
+  let n = 0;
+  for (const f of sinRegistrar(lote)) {
+    await registrar({ fecha_registro: new Date().toISOString(), lote: lote.nombre, numero_certificado: f.numero_certificado, documento: f.documento, nombre: f.nombre, correo: f.correo, monto_total: f.monto_total, archivo: f.archivo, estado: 'ENVIADO', fecha_envio: '', detalle: 'Regularizado: Microsoft aceptó el envío, pero el registro había fallado (ver carpeta confirmaciones)' });
+    n++;
+  }
+  await abrirRegistro();
+  aviso(`Registro regularizado: ${n} envío(s) anotados. No se envió ningún correo.`, 'ok');
+  pintarLotes();
 }
 
 function cuerpoCorreo(f) {
@@ -478,7 +568,7 @@ async function enviarLote(nombreLote, prueba) {
   for (let k = 0; k < pend.length; k++) {
     const f = pend[k];
     const base = { fecha_registro: new Date().toISOString(), lote: lote.nombre, numero_certificado: f.numero_certificado, documento: f.documento, nombre: f.nombre, correo: f.correo, monto_total: f.monto_total, archivo: f.archivo };
-    let idx = null;
+    let idx = null, aceptado = false;
     try {
       if (!correoValido(f.correo)) throw new Error('Correo inválido');
       const it = lote.pdfs.get(f.archivo);
@@ -495,16 +585,20 @@ async function enviarLote(nombreLote, prueba) {
         },
         saveToSentItems: true,
       });
-      if (prueba) await registrar({ ...base, estado: 'PRUEBA_ENVIADA', fecha_envio: new Date().toISOString(), detalle: 'a ' + destinoPrueba });
-      else await actualizarFila(idx, { ...base, estado: 'ENVIADO', fecha_envio: new Date().toISOString() });
+      aceptado = true; // desde aquí el correo ya salió: un fallo del registro NO es un error de envío
+      const ok = prueba ? await confirmarRegistro(lote, { ...base, estado: 'PRUEBA_ENVIADA', fecha_envio: new Date().toISOString(), detalle: 'a ' + destinoPrueba }, null)
+        : await confirmarRegistro(lote, { ...base, estado: 'ENVIADO', fecha_envio: new Date().toISOString() }, idx);
+      if (!ok) { t.sinRegistro = (t.sinRegistro || 0) + 1; aviso(`${f.numero_certificado}: se envió, pero no se pudo anotar en el registro. Quedó una confirmación en la carpeta del lote; no se volverá a enviar.`, 'warn'); }
       t.ok++;
     } catch (e) {
-      t.error++;
-      try {
-        if (idx !== null) await actualizarFila(idx, { ...base, estado: 'ERROR', detalle: e.message });
-        else await registrar({ ...base, estado: 'ERROR', detalle: e.message });
-      } catch (e2) { /* si el registro también falla, se informa abajo */ }
-      aviso(`${f.numero_certificado}: no se envió (${e.message}).`, 'error');
+      if (!aceptado) {
+        t.error++;
+        try {
+          if (idx !== null) await actualizarFila(idx, { ...base, estado: 'ERROR', detalle: e.message });
+          else await registrar({ ...base, estado: 'ERROR', detalle: e.message });
+        } catch (e2) { /* si el registro también falla, queda ENVIANDO (en duda) y no se reenvía solo */ }
+        aviso(`${f.numero_certificado}: no se envió (${e.message}).`, 'error');
+      }
     }
     $('#envio-barra').value = Math.round(((k + 1) / pend.length) * 100);
     const resta = Math.max(0, Math.round(((pend.length - k - 1) * (M.cfg.pausaMs + 1500)) / 60000));
@@ -516,7 +610,7 @@ async function enviarLote(nombreLote, prueba) {
   pintarLotes();
   $('#envio-texto').textContent = prueba
     ? `Terminado (prueba): se enviaron ${t.ok} correos a ${destinoPrueba}. Revisa tu bandeja: que el PDF se abra y que los datos estén bien.`
-    : `Terminado: ${t.ok} enviados${t.error ? `, ${t.error} con problema (normalmente un correo mal escrito: búscalos abajo en "¿Un donante dice que no le llegó?", corrige el correo y reenvía)` : ''}${inciertos.length ? `. ${inciertos.length} quedaron en duda de un envío anterior: revisa Elementos enviados de ${M.cfg.buzon}` : ''}.`;
+    : `Terminado: ${t.ok} enviados${t.sinRegistro ? ` (${t.sinRegistro} sin anotar en el registro: pulsa "Regularizar registro")` : ''}${t.error ? `, ${t.error} con problema (normalmente un correo mal escrito: búscalos abajo en "¿Un donante dice que no le llegó?", corrige el correo y reenvía)` : ''}${inciertos.length ? `. ${inciertos.length} quedaron en duda de un envío anterior: revisa Elementos enviados de ${M.cfg.buzon}` : ''}.`;
   aviso(prueba ? 'Prueba enviada a tu correo.' : `Envío terminado: ${t.ok} enviados${t.error ? `, ${t.error} con problema` : ''}.`, t.error ? 'warn' : 'ok');
 }
 
@@ -545,7 +639,9 @@ async function reenviar(nombreLote, numero, correo) {
       },
       saveToSentItems: true,
     });
-    await registrar({ fecha_registro: new Date().toISOString(), lote: lote.nombre, numero_certificado: f.numero_certificado, documento: f.documento, nombre: f.nombre, correo, monto_total: f.monto_total, archivo: f.archivo, estado: 'REENVIADO', fecha_envio: new Date().toISOString(), detalle: correo !== f.correo ? 'correo corregido (antes ' + f.correo + ')' : '' });
+    const okReg = await confirmarRegistro(lote, { fecha_registro: new Date().toISOString(), lote: lote.nombre, numero_certificado: f.numero_certificado, documento: f.documento, nombre: f.nombre, correo, monto_total: f.monto_total, archivo: f.archivo, estado: 'REENVIADO', fecha_envio: new Date().toISOString(), detalle: correo !== f.correo ? 'correo corregido (antes ' + f.correo + ')' : '' }, null);
+    if (!okReg) aviso('El certificado se reenvió, pero no se pudo anotar en el registro. Quedó una confirmación en la carpeta del lote.', 'warn');
+    if (correo !== f.correo && typeof guardarCorreccion === 'function') guardarCorreccion(normDoc(f.documento), { correo }, 'Correo corregido al reenviar', '', { silencioso: true });
     f.correo = correo;
     await abrirRegistro();
     aviso(`Certificado reenviado a ${correo}.`, 'ok');
@@ -608,6 +704,8 @@ function pintarLotes() {
     const avisos = [];
     if (l.faltan.length) avisos.push(`<div class="caja mal"><b>Lote incompleto:</b> faltan ${l.faltan.length} PDF (la subida se cortó). No se puede enviar hasta completarlo. <button class="sec completar-lote" data-l="${n}">Completar lote</button></div>`);
     if (sa.length) avisos.push(`<div class="caja warn"><b>${sa.length} certificado(s) no están anotados en Emitidos</b> (Contabilidad no los verá). <button class="sec anotar-lote" data-l="${n}">Anotar en Emitidos</button></div>`);
+    const sr = sinRegistrar(l);
+    if (sr.length) avisos.push(`<div class="caja warn"><b>${sr.length} envío(s) salieron pero no quedaron en el registro.</b> Microsoft los aceptó; no se volverán a enviar. <button class="sec regularizar-lote" data-l="${n}">Regularizar registro</button></div>`);
     if (p.sinCorreo.length) avisos.push(`<div class="caja info">${p.sinCorreo.length} certificado(s) sin correo válido: no se envían. Puedes descargarlos o, cuando tengas el correo, enviarlos desde "¿Un donante dice que no le llegó?".</div>`);
     const marcar = l.prueba ? '' : `<button class="link marcar-prueba" data-l="${n}">Marcar como lote de prueba</button>`;
     if (!p.pend.length) {
@@ -655,12 +753,13 @@ async function iniciarM365() {
     document.body.appendChild(a); a.click(); a.remove();
   });
   $('#lista-lotes').addEventListener('click', async (e) => {
-    const r = e.target.closest('.completar-lote, .anotar-lote, .marcar-prueba');
+    const r = e.target.closest('.completar-lote, .anotar-lote, .marcar-prueba, .regularizar-lote');
     if (r) {
       r.disabled = true;
       try {
         if (r.classList.contains('completar-lote')) await completarLote(r.dataset.l);
         else if (r.classList.contains('anotar-lote')) await anotarPendientes(r.dataset.l);
+        else if (r.classList.contains('regularizar-lote')) await regularizarRegistro(r.dataset.l);
         else await marcarPrueba(r.dataset.l);
       } catch (err) { aviso('No se pudo completar la acción: ' + err.message, 'error'); }
       r.disabled = false; return;

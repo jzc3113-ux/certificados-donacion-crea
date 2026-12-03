@@ -43,6 +43,14 @@ const S = {
   muestrasVistas: new Set(),
   metric: null,          // fuente para medir textos
   pagina: 0,
+  version: 0,            // sube cada vez que se releen las fuentes (invalida cálculos guardados)
+  cambiosEstado: [],     // misma transacción con estados distintos en reportes distintos
+  suscripciones: 0,      // filas de reportes de suscripciones (no son pagos)
+  excluidos: new Map(),  // id de pago -> corrección que lo excluye (p. ej. pago repetido entre plataformas)
+  noDuplicado: new Set(),// pares "idA|idB" confirmados como pagos distintos
+  asignados: new Map(),  // id de pago sin DNI -> DNI asignado a mano (verificado)
+  correcciones: new Map(), // doc -> {campo: {valor, fuente, responsable, fecha}} (Correcciones_Manuales.xlsx)
+  locales: [],           // archivos cargados a mano (para releerlos si se reinicia)
 };
 
 /* ------------------------------------------------------------------ utilidades */
@@ -200,6 +208,7 @@ function reconocer(cab) {
   for (const [tipo, cols] of Object.entries(FIRMAS)) if (cols.every((c) => c in ix)) return { tipo, ix };
   if ('numero_certificado' in ix && ('documento' in ix || 'dni' in ix)) return { tipo: 'REGISTRO', ix };
   const claves = Object.keys(ix);
+  if (claves.some((k) => /afiliac|suscrip|subscription/.test(k)) && claves.some((k) => /frecuen|frequency|interval|periodicidad|proximo|next/.test(k))) return { tipo: 'SUSCRIPCIONES', ix };
   const doc = claves.find((k) => /^(dni|dni\/ruc|ruc|documento|nro\.? ?documento|n° documento|numero de documento|identificacion|doc|dni_ruc|dni o ruc)$/.test(k) || /^dni\b/.test(k));
   const correo = claves.find((k) => /(correo|e-?mail|mail)/.test(k));
   if (doc && correo) {
@@ -212,9 +221,26 @@ function reconocer(cab) {
 
 /* ------------------------------------------------------------------ normalización por plataforma */
 function agregarPago(p) {
-  if (S.pagos.has(p.id)) { S.duplicados++; return false; }
-  S.pagos.set(p.id, p);
-  return true;
+  const prev = S.pagos.get(p.id);
+  if (!prev) { S.pagos.set(p.id, p); return true; }
+  S.duplicados++;
+  // La misma transacción aparece en dos reportes: vale el estado del reporte más reciente.
+  const nuevo = (p.orden || 0) >= (prev.orden || 0) ? p : prev, viejo = nuevo === p ? prev : p;
+  if (viejo.ok !== nuevo.ok || viejo.estado !== nuevo.estado) {
+    S.cambiosEstado.push({ id: p.id, plataforma: p.plataforma, doc: nuevo.doc || viejo.doc, monto: nuevo.monto, f: nuevo.f || viejo.f,
+      antes: viejo.estado, despues: nuevo.estado, okAntes: viejo.ok, ok: nuevo.ok, archivoAntes: viejo.archivo, archivo: nuevo.archivo });
+  }
+  S.pagos.set(p.id, nuevo);
+  return false;
+}
+
+/* Reportes de suscripciones (afiliaciones): tienen documento y estado, pero no son cobros. */
+const ESTADO_COBRO = /^(SUCCEEDED|FAILED|REFUNDED|PENDING|DECLINED|ERROR|CHARGEBACK|AUTORIZADO|DENEGADO|RECHAZADO|EXTORNADO|ANULADO|DEPOSIT)/i;
+const ESTADO_SUSCRIPCION = /^(ACTIVE|ACTIVO|ACTIVA|INACTIVE|INACTIVO|INACTIVA|PAUSED|PAUSADO|PAUSADA|CANCELED|CANCELLED|CANCELADO|CANCELADA|SUSPENDIDO|SUSPENDIDA|DESAFILIADO|AFILIADO|EXPIRED|VENCIDO)$/i;
+function esReporteSuscripciones(pagos) {
+  if (!pagos.length) return false;
+  if (pagos.some((p) => ESTADO_COBRO.test(p.estado))) return false;
+  return pagos.filter((p) => ESTADO_SUSCRIPCION.test(p.estado)).length >= pagos.length * 0.8;
 }
 
 function nombreMC(v) {
@@ -300,12 +326,25 @@ async function cargarArchivo(file) {
       });
       return true;
     }
+    if (rec.tipo === 'SUSCRIPCIONES') {
+      recorrer((r) => { if (r.some((x) => limpiar(x))) info.filas++; });
+      S.suscripciones += info.filas;
+      info.mensaje = 'Reporte de suscripciones o afiliaciones: no son cobros, no se usa para montos.';
+      return true;
+    }
+    const tmp = [];
     recorrer((r) => {
       const p = procesarFila(rec.tipo, rec.ix, r, file.name);
       if (!p || !p.id || /:$/.test(p.id)) return;
-      info.filas++;
-      if (agregarPago(p) && p.ok) info.exitosos++;
+      p.orden = file.orden || 0;
+      tmp.push(p);
     });
+    if (esReporteSuscripciones(tmp)) {
+      info.tipo = 'SUSCRIPCIONES'; info.filas = tmp.length; S.suscripciones += tmp.length;
+      info.mensaje = `Tiene columnas de ${rec.tipo === 'MC' ? 'MC' : rec.tipo === 'AFRUS' ? 'AFRUS' : 'Niubiz'}, pero sus estados son de suscripción (activa, cancelada…), no de cobro: no se usa para montos.`;
+      return true;
+    }
+    for (const p of tmp) { info.filas++; if (agregarPago(p) && p.ok) info.exitosos++; }
     return true;
   };
 
@@ -334,11 +373,18 @@ async function cargarArchivo(file) {
     }
     if (!ok) info.tipo = 'DESCONOCIDO';
   }
-  const nombres = { NIUBIZ: 'Niubiz', AFRUS: 'AFRUS', MC: 'MC Procesos / Izipay', BASE: 'Base de donantes', REGISTRO: 'Lote anterior de esta app (bloquea reenvío)', PREVIOS: 'Certificados emitidos antes en Excel (solo aviso)', DESCONOCIDO: 'No reconocido' };
+  const nombres = { NIUBIZ: 'Niubiz', AFRUS: 'AFRUS', MC: 'MC Procesos / Izipay', BASE: 'Base de donantes', SUSCRIPCIONES: 'Suscripciones (no son pagos)', REGISTRO: 'Lote anterior de esta app (bloquea reenvío)', PREVIOS: 'Certificados emitidos antes en Excel (solo aviso)', DESCONOCIDO: 'No reconocido' };
   info.tipoTexto = nombres[info.tipo] || info.tipo;
   if (info.tipo === 'DESCONOCIDO') info.mensaje = 'No reconozco las columnas de este archivo. No se usó.';
   S.archivos.push(info);
   return info;
+}
+
+/* Vacía lo leído de las fuentes para volver a leerlas desde cero (p. ej. si un archivo se reemplazó con el mismo nombre). */
+function reiniciarDatos() {
+  S.archivos = []; S.pagos = new Map(); S.duplicados = 0; S.base = new Map(); S.basePorCorreo = new Map();
+  S.emitidos = new Map(); S.previos = new Map(); S.maxEmitido = 0; S.sinDoc = []; S.cambiosEstado = []; S.suscripciones = 0;
+  S.version++;
 }
 
 /* ------------------------------------------------------------------ consolidación */
@@ -379,8 +425,9 @@ function consolidar() {
   for (const p of S.pagos.values()) {
     if (!p.ok) continue;
     if (!p.f || fkey(p.f) < kd || fkey(p.f) > kh) { fueraPeriodo++; continue; }
+    if (S.excluidos.has(p.id)) continue; // excluido a mano (con responsable y fuente en Correcciones_Manuales)
     if (!(p.monto > 0)) continue;
-    let doc = p.doc;
+    let doc = p.doc || S.asignados.get(p.id) || '';
     if (!doc && p.correo && S.basePorCorreo.has(p.correo) && S.basePorCorreo.get(p.correo).size === 1) doc = [...S.basePorCorreo.get(p.correo)][0];
     if (!doc) { S.sinDoc.push(p); continue; }
     if (!porDoc.has(doc)) porDoc.set(doc, []);
@@ -394,11 +441,19 @@ function consolidar() {
     const nombresPlat = pagos.map((p) => p.nombre).filter(Boolean);
     const correosPlat = [...new Set(pagos.map((p) => p.correo).filter(Boolean))];
     const prev = anterior.get(doc);
+    const corr = S.correcciones.get(doc) || {};
+    const cv = (k) => (corr[k] && corr[k].valor) || '';
+    // Prioridad del nombre: corrección manual verificada > edición de esta sesión > base > cartera > plataforma de pago.
+    const nomCartera = nombreEnCarteras(doc);
+    const nombre = cv('nombre') || (prev && prev.editadoNombre ? prev.nombre : '') || (base && base.nombres.size ? [...base.nombres][0] : '') || nomCartera || nombresPlat[nombresPlat.length - 1] || '';
+    const fuenteNombre = cv('nombre') ? 'Corrección manual' : prev && prev.editadoNombre ? 'Editado en esta sesión' : base && base.nombres.size ? 'Base de donantes' : nomCartera ? 'Cartera Codex' : nombre ? 'Plataforma de pago' : '';
+    const correosBase = base && base.correos.size ? [...base.correos] : correosPlat;
     const d = {
-      doc, pagos,
+      doc, pagos, nombre, fuenteNombre,
       tipo: doc.length === 11 ? 'empresas' : 'personas',
-      nombre: prev && prev.editadoNombre ? prev.nombre : (base && base.nombres.size ? [...base.nombres][0] : (nombresPlat[nombresPlat.length - 1] || '')),
-      correos: base && base.correos.size ? [...base.correos] : correosPlat,
+      correos: cv('correo') ? [cv('correo'), ...correosBase.filter((c) => c !== cv('correo'))] : correosBase,
+      celular: cv('celular'), observacion: cv('observaciones'), corregido: Object.keys(corr).some((k) => corr[k].valor),
+      nombresFuentes: [...new Set([...(base ? base.nombres : []), nomCartera, ...nombresPlat].filter(Boolean))],
       correo: '', direccion: prev ? prev.direccion || '' : '',
       editadoNombre: prev ? prev.editadoNombre : false, editadoCorreo: prev ? prev.editadoCorreo : false,
       sel: prev ? prev.sel : false,
@@ -407,9 +462,10 @@ function consolidar() {
       previos: (S.previos.get(doc) || []).filter((x) => !x.anio || x.anio === ejercicio).map((x) => x.num),
       total: Math.round(pagos.reduce((s, p) => s + p.monto, 0) * 100) / 100,
       plataformas: [...new Set(pagos.map((p) => p.plataforma))].join(', '),
-      variosNombresBase: base ? base.nombres.size > 1 : false,
+      variosNombresBase: base && !cv('nombre') ? base.nombres.size > 1 : false,
+      posiblesDup: posiblesDuplicados(pagos),
     };
-    d.correo = prev && prev.editadoCorreo ? prev.correo : (d.correos.length === 1 ? d.correos[0] : '');
+    d.correo = cv('correo') || (prev && prev.editadoCorreo ? prev.correo : (d.correos.length === 1 ? d.correos[0] : ''));
     // Líneas: una por importe distinto.
     const porMonto = new Map();
     for (const p of pagos) { const k = p.monto.toFixed(2); if (!porMonto.has(k)) porMonto.set(k, []); porMonto.get(k).push(p); }
@@ -424,8 +480,29 @@ function consolidar() {
   return { fueraPeriodo };
 }
 
+/* Nombre que traen las carteras de Codex (insumo operativo): solo si la base no tiene uno. */
+function nombreEnCarteras(doc) {
+  if (typeof Pn === 'undefined' || !Pn.segmentos) return '';
+  for (const s of Pn.segmentos) { const r = s.regs.get(doc); if (r && r.nombre && !/^sin /i.test(r.nombre)) return r.nombre; }
+  return '';
+}
+/* Posible pago repetido entre plataformas: mismo DNI, mismo monto y fechas a un día o menos. Nunca se quita solo. */
+const diaDe = (f) => Math.round(Date.UTC(f.y, f.m - 1, f.d) / 864e5);
+const clavePar = (a, b) => [a, b].sort().join('|');
+function posiblesDuplicados(pagos) {
+  const out = [];
+  for (let i = 0; i < pagos.length; i++) for (let j = i + 1; j < pagos.length; j++) {
+    const a = pagos[i], b = pagos[j];
+    if (a.plataforma === b.plataforma || Math.abs(a.monto - b.monto) > 0.004 || Math.abs(diaDe(a.f) - diaDe(b.f)) > 1) continue;
+    if (S.noDuplicado.has(clavePar(a.id, b.id))) continue;
+    out.push({ a, b });
+  }
+  return out;
+}
+
 function validar(d) {
   const obs = [];
+  for (const { a, b } of d.posiblesDup || []) obs.push(`Posible pago repetido: ${soles(a.monto)} en ${a.plataforma} y en ${b.plataforma} (${String(a.f.d).padStart(2, '0')}/${String(a.f.m).padStart(2, '0')}). Confírmalo en la ficha`);
   if (d.tipo === 'personas' && !/^\d{8}$/.test(d.doc)) obs.push(`Documento de ${d.doc.length} dígitos: no parece DNI`);
   if (d.tipo === 'empresas' && !d.direccion) obs.push('Empresa: falta la dirección');
   if (!d.nombre) obs.push('Sin nombre');
@@ -768,6 +845,8 @@ async function iniciar() {
           await cargarPlantilla(f, tipo);
           continue;
         }
+        f.orden = f.lastModified || Date.now();
+        S.locales.push(f);
         const info = await cargarArchivo(f);
         if (info.tipo === 'DESCONOCIDO') aviso(`${f.name}: no se reconoció este archivo y no se usa.`, 'error');
       } catch (e) { aviso(`${f.name}: no se pudo leer (${e.message}).`, 'error'); }
@@ -796,8 +875,9 @@ async function iniciar() {
     const i = e.target.dataset.i; if (i === undefined) return;
     const d = S.donantes[+i];
     if (e.target.classList.contains('ed-sel')) d.sel = e.target.checked && d.estado === 'LISTO';
-    if (e.target.classList.contains('ed-nombre')) { d.nombre = limpiar(e.target.value); d.editadoNombre = true; }
-    if (e.target.classList.contains('ed-correo') || e.target.classList.contains('ed-correo-sel')) { d.correo = limpiar(e.target.value).toLowerCase(); d.editadoCorreo = !!d.correo; }
+    const guardar = (campo, valor) => { if (typeof guardarCorreccion === 'function' && enSesion() && valor) guardarCorreccion(d.doc, { [campo]: valor }, 'Edición en Emitir certificados', '', { silencioso: true }); };
+    if (e.target.classList.contains('ed-nombre')) { d.nombre = limpiar(e.target.value); d.editadoNombre = true; guardar('nombre', d.nombre); }
+    if (e.target.classList.contains('ed-correo') || e.target.classList.contains('ed-correo-sel')) { d.correo = limpiar(e.target.value).toLowerCase(); d.editadoCorreo = !!d.correo; if (correoValido(d.correo)) guardar('correo', d.correo); }
     if (e.target.classList.contains('ed-dir')) d.direccion = limpiar(e.target.value);
     validar(d); pintarRevision();
   });
@@ -807,6 +887,7 @@ async function iniciar() {
     if (id === 'sel-filtrados') filtrados().forEach((d) => { if (d.estado === 'LISTO') d.sel = true; });
     else if (id === 'sel-ninguno') S.donantes.forEach((d) => { d.sel = false; });
     else if (id === 'sel-campana') {
+      if (typeof permisoCampana === 'function') { const g = permisoCampana(); if (!g.ok) { aviso(g.motivo, 'warn'); return; } }
       const el = S.donantes.filter((d) => d.estado === 'LISTO'); const tot = el.reduce((t, d) => t + d.total, 0);
       const obs = S.donantes.filter((d) => d.estado === 'REVISAR').length;
       if (!confirm(`CAMPAÑA ANUAL ${ejercicioActual()}\n\nSe seleccionarán las ${el.length} personas elegibles (${soles(tot)}).\n${obs} observada(s) quedan fuera hasta que se corrijan.\n\nTodavía no se crea nada: después revisarás los ejemplos y confirmarás. ¿Seleccionar a todos los elegibles?`)) return;

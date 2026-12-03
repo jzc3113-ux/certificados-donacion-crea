@@ -9,3 +9,4 @@ test/datos/
 test/salida/
 !src/registro_plantilla.xlsx
 !src/emitidos_plantilla.xlsx
+!src/correcciones_plantilla.xlsx
