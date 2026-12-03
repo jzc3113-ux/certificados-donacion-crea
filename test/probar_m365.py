@@ -81,6 +81,10 @@ fs[f'{CARP}/02_HISTORICO/CREA_CARTERA_UNIFICADA_CERTIFICADOS_AMIGOS_CREA_2026_v1
 fs[f'{CARP}/02_HISTORICO/CREA_LOTE_PRUEBA_CERTIFICADOS_2026_71_CONTACTOS.csv'] = ('﻿' + CSV_CAB + 'Ana,11111111,a@f.pe,,AC-1,P1\r\n').encode('utf-8')
 fs[f'{RAIZ}/01_REPORTES/AFRUS/archivo_dañado.xlsx'] = b'esto no es un excel'  # un reporte roto no debe impedir importar carteras
 correos = []    # sendMail
+correcciones = [[''] * 10]  # tabla Correcciones (plantilla con una fila vacía)
+modif = {}      # ruta -> lastModifiedDateTime simulado
+fallar_registro = [0]  # cuántos POST al registro de envíos fallan
+respuestas = []  # respuestas a los prompt() de la app, en orden
 fallar = set()  # direcciones que fallan una vez
 carpetas = set()
 fallos = []
@@ -105,7 +109,7 @@ def hijos(ruta):
             if '/' in resto:
                 out.append({'id': 'F:' + pref + nombre, 'name': nombre, 'folder': {}})
             else:
-                out.append({'id': 'I:' + k, 'name': nombre, 'file': {}, 'size': len(fs[k]),
+                out.append({'id': 'I:' + k, 'name': nombre, 'file': {}, 'size': len(fs[k]), 'cTag': str(hash(fs[k])), 'lastModifiedDateTime': modif.get(k, ''),
                             '@microsoft.graph.downloadUrl': 'https://fake.download/' + urllib.parse.quote(k)})
     return out
 
@@ -147,7 +151,7 @@ def manejar(route):
         p = m.group(1)
         if p in carpetas or any(k.startswith(p + '/') for k in fs):
             return j(200, {'id': 'F:' + p, 'name': p.split('/')[-1], 'folder': {}, 'webUrl': 'https://creamas.sharepoint.com/sites/X/' + p})
-        return j(200, {'id': 'I:' + p, 'name': p.split('/')[-1]}) if p in fs else j(404, {'error': {'code': 'itemNotFound', 'message': 'no existe'}})
+        return j(200, {'id': 'I:' + p, 'name': p.split('/')[-1], 'lastModifiedDateTime': modif.get(p, ''), '@microsoft.graph.downloadUrl': 'https://fake.download/' + urllib.parse.quote(p)}) if p in fs else j(404, {'error': {'code': 'itemNotFound', 'message': 'no existe'}})
     if ruta == '/v1.0/drives/OFI/items/XLSM':
         return j(200, {'id': 'XLSM', 'name': 'SIST. ADMINIS. ficticio.xlsm', 'webUrl': 'https://x/oficial', '@microsoft.graph.downloadUrl': 'https://fake.download/OFICIAL'})
     if '/workbook/tables/Emitidos/rows' in ruta:
@@ -161,6 +165,16 @@ def manejar(route):
         if req.method == 'PATCH' and mi:
             emitidos[int(mi.group(1))] = json.loads(req.post_data)['values'][0]
             return j(200, {})
+    if '/workbook/tables/Correcciones/rows' in ruta:
+        if req.method == 'GET':
+            q = urllib.parse.parse_qs(u.query); top = int(q.get('$top', ['999'])[0]); salto = int(q.get('$skip', ['0'])[0])
+            return j(200, {'value': [{'index': i, 'values': [v]} for i, v in enumerate(correcciones)][salto:salto + top]})
+        if req.method == 'POST':
+            correcciones.extend(json.loads(req.post_data)['values'])
+            return j(201, {'index': len(correcciones) - 1})
+    if '/workbook/tables/Envios/rows' in ruta and req.method == 'POST' and fallar_registro[0] > 0:
+        fallar_registro[0] -= 1
+        return j(500, {'error': {'code': 'ErrorX', 'message': 'registro no disponible (simulado)'}})
     if '/workbook/tables/Envios/rows' in ruta:
         if req.method == 'GET':
             return j(200, {'value': [{'index': i, 'values': [v]} for i, v in enumerate(filas)]})
@@ -192,7 +206,7 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     errores = []
     pg.on('pageerror', lambda e: errores.append(str(e)))
-    pg.on('dialog', lambda d: d.accept())
+    pg.on('dialog', lambda d: d.accept(respuestas.pop(0) if respuestas else 'Verificado en prueba automatizada') if d.type == 'prompt' else d.accept())
     pg.goto('file://' + os.path.join(BASE, 'index.html'))
     pg.wait_for_selector('#btn-salir')
     pg.wait_for_function("!M.leyendo && M.leido", timeout=90000)
@@ -221,7 +235,9 @@ with sync_playwright() as p:
     pg.click('.kpi:has-text("Pendientes de emisión")')
     check(pg.is_visible('#mod-donantes') and pg.input_value('#d-estado') == 'LISTO', 'pulsar un KPI abre la lista filtrada')
     pg.click('[data-ficha="11111111"]'); pg.wait_for_selector('#ficha', state='visible')
-    check('Aportes válidos por ejercicio' in pg.inner_text('#ficha') and 'Cartera maestra' in pg.inner_text('#ficha'), 'ficha del donante con aportes y segmentos')
+    check('Cartera maestra' in pg.inner_text('#ficha') and 'Aportes 2026' in pg.inner_text('#ficha'), 'ficha del donante: resumen con aportes y segmentos')
+    pg.click('[data-ftab="aportes"]')
+    check('Niubiz' in pg.inner_text('#ficha-cuerpo') and 'DENEGADO' in pg.inner_text('#ficha-cuerpo'), 'ficha: historial de aportes con todos los estados')
     pg.click('#cerrar-ficha')
     pg.click('[data-mod="fuentes"]')
     check('Operadora de Prueba' in pg.inner_text('#sesion'), 'sesión mostrada')
@@ -256,6 +272,18 @@ with sync_playwright() as p:
     pg.select_option('#filtro', 'TODOS')
     pg.select_option(f'select.ed-correo-sel[data-i="{i}"]', 'gustavo7@ficticio.pe')
     pg.click('#sel-campana')
+    check(pg.evaluate('seleccionados().length') == 0 and 'bloqueada' in pg.inner_text('body'), 'campaña anual bloqueada: ejercicio 2026 sin cerrar y sin autorización registrada')
+    pg.click('[data-mod="cierre"]')
+    check('Controles automáticos' in pg.inner_text('#mod-cierre') and 'Aprobaciones humanas' in pg.inner_text('#mod-cierre') and 'Bloqueada' in pg.inner_text('#mod-cierre'), 'cierre anual: controles automáticos separados de aprobaciones humanas; campaña bloqueada')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'f3_cierre_bloqueado.png'), full_page=True)
+    respuestas.append('Dirección General, correo del 03/12 (prueba)')
+    pg.click('[data-aprobar="parcial"]')
+    pg.wait_for_function("document.querySelector('#mod-cierre').innerText.includes('Autorizada con información parcial')", timeout=30000)
+    cj = json.loads(fs[f'{RAIZ}/03_CONTROL/cierre_ejercicio_2026.json'])
+    check(cj['eventos'][-1]['clave'] == 'parcial' and cj['eventos'][-1]['por'] == 'operadora@creamas.org' and 'Dirección' in cj['eventos'][-1]['nota'], 'aprobación registrada en 03_CONTROL con responsable, fecha y nota')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'f3_cierre_autorizado.png'), full_page=True)
+    pg.click('[data-mod="emision"]')
+    pg.click('#sel-campana')
     check(pg.evaluate('seleccionados().length') == 7, f"campaña anual: 7 elegibles ({pg.evaluate('seleccionados().length')})")
     for k in range(3):
         pg.click('#btn-muestra'); pg.wait_for_function("!document.querySelector('#modal').hidden"); pg.click('#cerrar-modal')
@@ -272,9 +300,17 @@ with sync_playwright() as p:
     pg.click('#btn-generar-sp')
     pg.wait_for_function("document.querySelector('#p-numero').value === '292'", timeout=30000)
     check(pg.evaluate('M.lotes.filter(l => !l.prueba).length') == 0, 'no se crea nada si el número cambió en el Excel oficial; propone el ,292')
+    # Otra persona ya reservó el ,292: no se crea nada
+    fs[f'{RAIZ}/04_LOTES/_reservas/292.txt'] = b'reservado por otra persona'
+    pg.check('#confirmo')
+    pg.click('#btn-generar-sp')
+    pg.wait_for_function("document.body.innerText.includes('reservó el N.º')", timeout=30000)
+    check(pg.evaluate('M.lotes.filter(l => !l.prueba).length') == 0, 'reserva de numeración: si otra persona reservó el número, no se crea nada')
+    modif[f'{RAIZ}/04_LOTES/_reservas/292.txt'] = '2026-01-01T00:00:00Z'  # reserva abandonada hace horas
     pg.check('#confirmo')
     pg.click('#btn-generar-sp')
     pg.wait_for_function('M.lotes.length === 2', timeout=120000)
+    check(b'cantidad: 7' in fs[f'{RAIZ}/04_LOTES/_reservas/292.txt'], 'una reserva abandonada (más de 2 horas, sin lote) se reemplaza por la nueva')
     pg.wait_for_selector('#post-crear', state='visible')
     check('292' in pg.inner_text('#post-crear') and pg.is_visible('#post-anotado') and pg.is_visible('#btn-a-paso4'), 'tras crear: anotados en Emitidos y botón para ir a enviar')
     reales = [e for e in emitidos if e[1]]
@@ -374,6 +410,143 @@ with sync_playwright() as p:
     check(pg.evaluate("S.donantes.filter(d => d.estado === 'LISTO').length") == 0, 'nueva sesión: nadie queda para reemitir en 2026')
     check(pg.input_value('#p-numero') == '299', f"nueva sesión: siguiente número 299 ({pg.input_value('#p-numero')})")
     pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'pantalla_m365.png'), full_page=True)
+    # ================= FASE 3: estabilidad, correcciones, calidad, ficha, segmentos, ciclo de vida =================
+    import csv as _csv, io as _io
+    AF = ['id', 'status', 'amount', 'identification', 'first_name', 'last_name', 'email', 'created_at_utc_x_usuario', 'currency', 'campaign']
+    def csv_bytes(cab, filas):
+        b = _io.StringIO(); w = _csv.writer(b); w.writerow(cab); [w.writerow(f) for f in filas]; return b.getvalue().encode('utf-8')
+    sol = 'Peruvian Nuevo Sol'
+    actualizado = f'{RAIZ}/01_REPORTES/AFRUS/zz_Transactions_actualizado_FICTICIO.csv'
+    fs[actualizado] = csv_bytes(AF, [
+        [5000003, 'REFUNDED', 20, '55555555', 'Elena', 'Prueba Cinco', 'elena5@ficticio.pe', '2026-05-03 10:00:00', sol, 'Nieto Crea+'],   # antes SUCCEEDED
+        [9000001, 'SUCCEEDED', 50, '11111111', 'Ana', 'Prueba Uno', 'ana1@ficticio.pe', '2026-05-05 10:00:00', sol, 'Amigos'],            # mismo día y monto que Niubiz
+        [9000002, 'SUCCEEDED', 40, '12345678', '', '', '', '2026-06-10 10:00:00', sol, 'Amigos'],                                            # sin nombre ni correo
+        [9000003, 'SUCCEEDED', 45, '87654321', 'Wilmer', 'Torres Ficticio', 'ana1@ficticio.pe', '2026-06-11 10:00:00', sol, 'Amigos'],      # correo compartido
+        [9000005, 'SUCCEEDED', 30, '24681357', 'Hilario', 'Antiguo Ficticio', 'hilario@ficticio.pe', '2025-08-08 10:00:00', sol, 'Amigos'],  # solo 2025
+        [9000004, 'SUCCEEDED', 25, '66666666', 'Rosa', 'Quispe Ficticia', 'fabio6@ficticio.pe', '2026-09-09 10:00:00', sol, 'Amigos'],     # nombre contradictorio
+    ])
+    modif[actualizado] = '2026-12-01T00:00:00Z'
+    fs[f'{RAIZ}/01_REPORTES/AFRUS/zz_suscripciones_FICTICIO.csv'] = csv_bytes(AF, [[7000001, 'ACTIVE', 30, '11111111', 'Ana', 'Uno', '', '2026-01-01 10:00:00', sol, 'Amigos'], [7000002, 'CANCELLED', 30, '44444444', 'Diego', 'Cuatro', '', '2026-01-01 10:00:00', sol, 'Amigos']])
+    niu = f'{RAIZ}/01_REPORTES/Niubiz/_repositorio_descarga_async_222_reporteCargos.csv'
+    linea = fs[niu].decode('utf-8').splitlines()[1].split(',')
+    nueva = ['999000000000001', '411111******1111', '654321', 'DIEGO PRUEBA CUATRO', "'44444444", 'DIEGO PRUEBA CUATRO'] + linea[6:13] + ['15/02/2026', '15/02/2026', '50.00'] + linea[16:]
+    fs[niu] = fs[niu] + (','.join(nueva) + '\r\n').encode('utf-8')   # mismo nombre y ruta, contenido nuevo
+    pg.click('[data-mod="fuentes"]'); pg.click('#btn-sp')
+    pg.wait_for_function("!M.leyendo && S.pagos.has('AFRUS:9000004')", timeout=90000)
+    pg.wait_for_function("!M.leyendo", timeout=90000)
+    arch = {a['nombre']: a for a in pg.evaluate('S.archivos')}
+    check(pg.evaluate("S.pagos.has('NIUBIZ:999000000000001')") and 'Se reemplazó' in arch['_repositorio_descarga_async_222_reporteCargos.csv']['mensaje'], 'archivo reemplazado con el mismo nombre y ruta: se detecta y se relee')
+    check(arch['zz_suscripciones_FICTICIO.csv']['tipo'] == 'SUSCRIPCIONES' and pg.evaluate('S.suscripciones') == 2 and not pg.evaluate("S.pagos.has('AFRUS:7000001')"), 'reporte de suscripciones reconocido aparte: no suma pagos')
+    ce = pg.evaluate("S.cambiosEstado.map(c => [c.id, c.antes, c.despues])")
+    check(ce == [['AFRUS:5000003', 'SUCCEEDED', 'REFUNDED']] and not pg.evaluate("S.pagos.get('AFRUS:5000003').ok"), f'transacción repetida con estado nuevo: vale el reporte más reciente ({ce})')
+    pg.click('[data-mod="donantes"]')
+    tot = lambda d: pg.evaluate(f"(S.donantes.find(x => x.doc === '{d}') || {{}}).total")
+    check(tot('55555555') == 40 and tot('44444444') == 100, f'montos recalculados: Elena 40 (sin el reembolso), Diego 100 (archivo reemplazado) ({tot("55555555")}, {tot("44444444")})')
+    # Montos por plataforma
+    pg.click('[data-mod="panel"]'); pg.select_option('#f-plat', 'AFRUS')
+    esperado = pg.evaluate("S.donantes.reduce((t, d) => t + d.pagos.filter(p => p.plataforma === 'AFRUS').reduce((a, p) => a + p.monto, 0), 0)")
+    kv = kpi('Monto certificable')
+    check(kv == 'S/ ' + f'{esperado:,.2f}', f'filtro AFRUS: el monto certificable es solo lo pagado por AFRUS ({kv} vs {esperado})')
+    pg.select_option('#f-plat', '')
+    check('Mi bandeja de trabajo' in pg.inner_text('#mod-panel') and 'Revisar 1 posible(s) pago(s) repetido(s)' in pg.inner_text('#mod-panel'), 'bandeja de trabajo con tareas accionables')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'f3_bandeja.png'), full_page=True)
+    # Centro de calidad
+    pg.click('#bandeja [data-ir-mod="calidad"][data-tile="duplicados"]')
+    check(pg.is_visible('#mod-calidad'), 'la tarea abre el centro de calidad')
+    n = lambda t: int(pg.inner_text(f'[data-tile="{t}"] .n'))
+    cuentas = {t: n(t) for t in ['sinnombre', 'sincorreo', 'dni', 'correos', 'nombres', 'sinident', 'duplicados', 'cambios']}
+    print('   calidad:', cuentas)
+    check(cuentas['sinnombre'] == 1 and cuentas['correos'] >= 1 and cuentas['nombres'] == 2 and cuentas['sinident'] == 1 and cuentas['duplicados'] == 1 and cuentas['cambios'] == 1, 'calidad: sin nombre, correo compartido, nombres contradictorios, pago sin DNI, posible repetido y cambio de estado detectados')
+    pg.click('.tile[data-tile="duplicados"]')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'f3_calidad.png'), full_page=True)
+    pg.click('[data-nodup]')
+    pg.wait_for_function("document.querySelector('[data-tile=duplicados] .n').textContent === '0'", timeout=30000)
+    check(correcciones[-1][2] == 'NO_DUPLICADO' and correcciones[-1][7] == 'operadora@creamas.org', 'marcar "no es repetido" queda guardado con responsable y no vuelve a aparecer')
+    # Corrección manual desde la ficha (persona sin nombre)
+    pg.click('.tile[data-tile="sinnombre"]'); pg.click('[data-ficha="12345678"][data-tab="datos"]')
+    pg.wait_for_selector('#fd-nombre')
+    pg.fill('#fd-nombre', 'Zoila Ficticia Uno'); pg.fill('#fd-correo', 'zoila@ficticio.pe'); pg.fill('#fd-celular', '999000111')
+    pg.click('#fd-guardar')
+    check('Elige la fuente' in pg.inner_text('#fd-msg'), 'no se guarda sin fuente de verificación')
+    pg.select_option('#fd-fuente', 'Correo del donante'); pg.fill('#fd-nota', 'respondió el 03/12 (prueba)')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'f3_ficha_datos.png'), full_page=False)
+    pg.click('#fd-guardar')
+    pg.wait_for_function("(S.donantes.find(d => d.doc === '12345678') || {}).nombre === 'Zoila Ficticia Uno'", timeout=30000)
+    filas_c = [c for c in correcciones if c[1] == '12345678']
+    check(len(filas_c) == 3 and all(c[6] == 'Correo del donante' and c[7] == 'operadora@creamas.org' and c[0] for c in filas_c) and f'{RAIZ}/02_BASE_DONANTES/Correcciones_Manuales.xlsx' in fs, 'corrección guardada en Correcciones_Manuales.xlsx: nombre, correo y celular con responsable, fecha y fuente')
+    check(pg.evaluate("S.donantes.find(d => d.doc === '12345678').estado") == 'LISTO', 'con el nombre verificado, la persona pasa a elegible')
+    pg.click('[data-ftab="actividad"]')
+    check('Corrección de Nombre completo' in pg.inner_text('#ficha-cuerpo'), 'la pestaña Actividad muestra la corrección')
+    pg.click('[data-ftab="aportes"]')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'f3_ficha_aportes.png'), full_page=False)
+    pg.click('#cerrar-ficha')
+    # Exclusión de un pago (con motivo obligatorio)
+    pg.evaluate("abrirFicha('87654321', 'aportes')"); respuestas.append('Pago duplicado confirmado por Contabilidad (prueba)')
+    pg.click('#ficha-cuerpo [data-excluir]')
+    pg.wait_for_function("!S.donantes.some(d => d.doc === '87654321')", timeout=30000)
+    check(correcciones[-1][2] == 'EXCLUIR_PAGO' and correcciones[-1][9] == 'AFRUS:9000003' and pg.evaluate("S.pagos.has('AFRUS:9000003')"), 'excluir un pago: deja de contar, pero el pago original no se borra')
+    pg.click('#cerrar-ficha')
+    # Exportar e importar con vista previa
+    pg.click('[data-mod="calidad"]'); pg.click('.tile[data-tile="nombres"]')
+    with pg.expect_download() as dl:
+        pg.click('[data-exp-cal="nombres"]')
+    check(dl.value.suggested_filename == 'completar_nombres_2026.csv', 'exportar los incompletos a CSV para completarlos')
+    imp = os.path.join(BASE, 'test', 'salida', 'importar_correcciones_FICTICIO.csv')
+    open(imp, 'w', encoding='utf-8').write('documento,nombre_actual,correo_actual,celular_actual,problema,nombre_nuevo,correo_nuevo,celular_nuevo,observaciones,fuente_verificacion\n'
+                                            '66666666,Fabio,,,,Fabio Prueba Seis,,,,Base de donantes\n33333333,Carla,,,,,correo-malo,,,Llamada\n44444444,Diego,,,,,,,,\n')
+    pg.set_input_files('#imp-cal', imp)
+    pg.wait_for_selector('#imp-guardar')
+    check('1 válidas' in pg.inner_text('#imp-vista') and '1 con problemas' in pg.inner_text('#imp-vista'), 'importación con vista previa: 1 válida, 1 con correo inválido, la fila sin cambios se ignora')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'f3_importacion.png'), full_page=True)
+    pg.click('#imp-guardar')
+    pg.wait_for_function("document.querySelector('.tile[data-tile=nombres] .n').textContent === '1'", timeout=30000)
+    check(correcciones[-1][1] == '66666666' and correcciones[-1][4] == 'Fabio Prueba Seis', 'importación guardada; el nombre contradictorio de Fabio queda resuelto (queda el de José/Beto)')
+    # Segmentos predefinidos y guardados
+    pg.click('[data-mod="donantes"]'); pg.select_option('#d-seg', 'p:hist')
+    check('24681357' in pg.inner_text('#mod-donantes tbody') and 'Sin aportes 2026' in pg.inner_text('#mod-donantes') and '44444444' not in pg.inner_text('#mod-donantes tbody'), 'segmento "Donantes históricos": quien aportó en 2025 y no en 2026 (Diego sí aportó en 2026)')
+    pg.select_option('#d-seg', 'p:sinevid')
+    sinev = pg.locator('#mod-donantes tbody tr').count()
+    respuestas.append('Sin evidencia de emisión 2026')
+    pg.click('#seg-guardar')
+    pg.wait_for_function("Q.segGuardados.length === 1", timeout=30000)
+    check(f'{RAIZ}/03_CONTROL/segmentos_guardados.json' in fs and json.loads(fs[f'{RAIZ}/03_CONTROL/segmentos_guardados.json'])['segmentos'][0]['filtros']['seg'] == 'p:sinevid', f'segmento guardado en 03_CONTROL ({sinev} personas)')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'f3_segmentos.png'), full_page=True)
+    # Ciclo de vida: sustento y solicitud de rectificación
+    pg.evaluate("abrirFicha('55555555', 'certificados')")
+    pg.click('#ficha-cuerpo [data-sustento]')
+    check('No coincide' in pg.inner_text('#sustento'), 'sustento: avisa que los reportes cambiaron desde la emisión (reembolso posterior)')
+    respuestas.append('El certificado incluye un pago reembolsado (prueba)')
+    pg.click('#ficha-cuerpo [data-solicitar^="SOLICITUD_RECTIFICACION"]')
+    pg.wait_for_function("[...Q.solicitudes.values()].length === 1", timeout=30000)
+    check('Rectificación: Pendiente' in pg.inner_text('#ficha-cuerpo') and len(emitidos) == 7, 'solicitud de rectificación registrada; el certificado original no se toca')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'f3_ficha_certificados.png'), full_page=False)
+    pg.click('#cerrar-ficha')
+    # Recuperación: Microsoft acepta el correo, pero el registro falla
+    correos.clear(); fallar_registro[0] = 3
+    pg.click('[data-mod="envios"]'); pg.fill('#buscar-reenvio', '7777777'); pg.wait_for_selector('.btn-reenviar')
+    pg.click('.btn-reenviar')
+    pg.wait_for_function("!M.enviando", timeout=60000); pg.wait_for_timeout(500)
+    conf = [k for k in fs if '/confirmaciones/' in k]
+    check(len(correos) == 1 and len(conf) == 1 and b'REENVIADO' in fs[conf[0]], 'correo aceptado y registro caído: queda una confirmación en la carpeta del lote, no un error')
+    # Regularizar: confirmación de un certificado que no figura como enviado
+    num33 = next(f[2] for f in filas if f[3] == '33333333') if any(f[3] == '33333333' for f in filas) else pg.evaluate("M.lotes.flatMap(l => l.filas).find(f => f.documento === '33333333').numero_certificado")
+    lrel = pg.evaluate("M.lotes.find(l => !l.prueba).rel")
+    fs[f'{RAIZ}/{lrel}/confirmaciones/{num33.replace(",", "_")}.txt'.replace(RAIZ + '/' + RAIZ, RAIZ)] = b'estado: ENVIADO'
+    pg.evaluate('leerLotes().then(pintarLotes)'); pg.wait_for_selector('.regularizar-lote')
+    antes = len(correos)
+    pg.click('.regularizar-lote'); pg.wait_for_function("!document.querySelector('.regularizar-lote')", timeout=30000)
+    check(any(f[2] == num33 and f[8] == 'ENVIADO' and 'Regularizado' in f[10] for f in filas) and len(correos) == antes, 'regularizar registro: se anota ENVIADO sin enviar ningún correo')
+    # Persistencia: nueva sesión (otra computadora)
+    pg.reload(); pg.wait_for_selector('#btn-salir'); pg.wait_for_function("!M.leyendo && M.leido", timeout=90000)
+    check(pg.evaluate("(S.donantes.find(d => d.doc === '12345678') || {}).nombre") == 'Zoila Ficticia Uno' and pg.evaluate("S.donantes.find(d => d.doc === '12345678').celular") == '999000111', 'nueva sesión: las correcciones se recuperan solas desde SharePoint')
+    check(pg.evaluate("Q.segGuardados.length") == 1 and pg.evaluate("S.excluidos.has('AFRUS:9000003')") and pg.evaluate("S.noDuplicado.size") == 1, 'nueva sesión: segmentos, exclusiones y "no es repetido" se mantienen')
+    pg.set_viewport_size({'width': 390, 'height': 844})
+    pg.evaluate("abrirFicha('12345678', 'resumen')")
+    ancho = pg.evaluate('document.documentElement.scrollWidth')
+    check(ancho <= 400, f'ficha en celular sin desborde ({ancho})')
+    pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'f3_ficha_movil.png'), full_page=False)
+    pg.set_viewport_size({'width': 1366, 'height': 768}); pg.click('#cerrar-ficha')
+    pg.click('[data-mod="calidad"]'); pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'f3_calidad_final.png'), full_page=True)
     check(not errores, f'sin errores JS {errores}')
     nav.close()
 print('\nRESULTADO:', 'TODO OK' if not fallos else f'{len(fallos)} FALLAS')

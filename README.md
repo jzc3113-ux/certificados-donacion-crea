@@ -12,6 +12,8 @@ Niubiz, AFRUS y MC Procesos / Izipay.
 3. Muestra la lista por donante para revisar y corregir.
 4. Genera los PDF sobre la plantilla oficial, con numeración correlativa, y los guarda en SharePoint.
 5. Envía cada certificado desde el buzón institucional, con modo prueba, registro en Excel y reanudación sin duplicados.
+6. Guarda en SharePoint las correcciones manuales de nombre, correo y celular, con responsable, fecha y fuente.
+7. Muestra el centro de calidad de datos, la bandeja de trabajo, los segmentos guardados y el asistente de cierre anual (ver `docs/FASE3_TECNICO.md`).
 
 ## Seguridad y privacidad
 
@@ -24,7 +26,9 @@ Niubiz, AFRUS y MC Procesos / Izipay.
 ## Estructura
 
 - `index.html`: la herramienta completa (se genera con `python3 build.py`).
-- `src/`: código fuente (`app.js` lógica y PDF, `m365.js` inicio de sesión, SharePoint y correo, `index.html` interfaz).
+- `src/`: código fuente (`app.js` lógica y PDF, `m365.js` inicio de sesión, SharePoint y correo, `panel.js` panel y módulos,
+  `carteras.js` carteras de Codex, `calidad.js` correcciones, calidad, ficha, segmentos y cierre anual, `index.html` interfaz).
+- `docs/`: documentación técnica.
 - `vendor/`: pdf-lib (MIT) y JSZip (MIT).
 - `test/`: pruebas automáticas con datos ficticios (requieren las plantillas PDF, que no están en el repositorio).
 

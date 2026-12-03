@@ -219,6 +219,27 @@ button.kpi:hover:not(:disabled) { border-color:var(--azul); background:#fff; }
 .seg-m div { display:flex; justify-content:space-between; gap:8px; border-bottom:1px dashed var(--borde); padding:3px 0; }
 .seg-m span { color:var(--gris); } .seg-m b { font-variant-numeric:tabular-nums; } .seg-m b.fuerte { color:var(--azul); font-size:15px; }
 :focus-visible { outline:3px solid var(--lavanda); outline-offset:2px; }
+/* Fase 3: calidad, ficha por pestañas, cierre anual */
+.mes.parcial { background:var(--amarillo2); color:var(--negro); } .mes.vacio { background:var(--gris2); color:var(--lavanda); }
+.tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin:0 0 16px; }
+.tile { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; background:#fff; color:var(--texto); border:1px solid var(--borde); border-radius:16px; padding:12px 14px; min-height:88px; }
+.tile .n { font-family:'Bebas Neue','Arial Narrow',Impact,sans-serif; font-size:34px; line-height:1; } .tile .t { font-size:14px; font-weight:600; }
+.tile.pend .n { color:var(--rojo); } .tile.ok .n { color:var(--verde); } .tile.info .n { color:var(--azul); }
+.tile:hover:not(:disabled), .tile:focus { background:#fff; color:var(--texto); border-color:var(--azul); }
+.tile.act, .tile.act:hover:not(:disabled), .tile.act:focus { border:2px solid var(--azul); background:var(--azul2); color:var(--texto); }
+.tabs { display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid var(--borde); margin:0 0 14px; }
+.tab { background:none; color:var(--gris); border:0; border-bottom:3px solid transparent; border-radius:0; padding:8px 12px; font-weight:600; }
+.tab.act { color:var(--azul); border-bottom-color:var(--azul); }
+.form-ficha { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px 18px; }
+.form-ficha .campo { display:flex; flex-direction:column; gap:4px; } .form-ficha textarea { font:inherit; padding:8px 10px; border:1px solid var(--borde); border-radius:10px; }
+.checklist { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:10px; } .checklist li { display:flex; gap:10px; align-items:flex-start; } .checklist .det { color:var(--gris); font-size:13.5px; }
+.timeline { list-style:none; padding:0; margin:0; } .timeline li { display:grid; grid-template-columns:130px 1fr; gap:12px; padding:8px 0; border-bottom:1px solid var(--borde); } .timeline time { color:var(--gris); font-size:13px; }
+.boton-archivo { display:inline-flex; align-items:center; cursor:pointer; border:1.5px solid var(--azul); color:var(--azul); background:#fff; border-radius:999px; padding:8px 16px; font-weight:600; font-size:15px; }
+.boton-archivo:hover, .boton-archivo:focus-within { background:var(--azul2); }
+.dl small { display:block; margin-top:2px; }
+tr.warn td { background:var(--ambar2); }
+.acc-cert { white-space:normal; min-width:220px; } .acc-cert .link { margin-right:6px; }
+@media (max-width:600px) { .timeline li { grid-template-columns:1fr; gap:2px; } .tab { padding:8px 8px; font-size:14px; } }
 </style>
 </head>
 <body>
@@ -247,6 +268,8 @@ button.kpi:hover:not(:disabled) { border-color:var(--azul); background:#fff; }
   <button class="mbtn" data-mod="historico"><span class="mi" aria-hidden="true">☰</span>Histórico</button>
   <button class="mbtn" data-mod="donantes"><span class="mi" aria-hidden="true">☺</span>Donantes</button>
   <button class="mbtn" data-mod="carteras"><span class="mi" aria-hidden="true">◎</span>Carteras</button>
+  <button class="mbtn" data-mod="calidad"><span class="mi" aria-hidden="true">✓</span>Calidad de datos</button>
+  <button class="mbtn" data-mod="cierre"><span class="mi" aria-hidden="true">◷</span>Cierre anual</button>
   <button class="mbtn" data-mod="fuentes"><span class="mi" aria-hidden="true">⇪</span>Fuentes de datos</button>
   <button class="mbtn" data-mod="ayuda"><span class="mi" aria-hidden="true">?</span>Ayuda</button>
 </nav>
@@ -256,6 +279,8 @@ button.kpi:hover:not(:disabled) { border-color:var(--azul); background:#fff; }
 <section class="modulo" id="mod-historico" hidden></section>
 <section class="modulo" id="mod-donantes" hidden></section>
 <section class="modulo" id="mod-carteras" hidden></section>
+<section class="modulo" id="mod-calidad" hidden></section>
+<section class="modulo" id="mod-cierre" hidden></section>
 <section class="modulo" id="mod-ayuda" hidden></section>
 <div class="modulo" id="mod-emision">
 <nav id="pasos" hidden>
@@ -447,5 +472,6 @@ button.kpi:hover:not(:disabled) { border-color:var(--azul); background:#fff; }
 <script>/*__UX__*/</script>
 <script>/*__CARTERAS__*/</script>
 <script>/*__PANEL__*/</script>
+<script>/*__CALIDAD__*/</script>
 </body>
 </html>

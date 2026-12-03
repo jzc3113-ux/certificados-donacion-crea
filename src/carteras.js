@@ -100,8 +100,8 @@ async function leerCarteras() {
           const doc = docDe(r[an.doc]);
           if (!(doc.length === 8 || doc.length === 11)) { H.descartados++; continue; }
           H.validos++;
-          if (H.regs.has(doc)) { H.duplicados++; continue; }
-          H.regs.set(doc, {
+          if (H.regs.has(doc)) { H.duplicados++; H.regs.get(doc).veces++; continue; }
+          H.regs.set(doc, { veces: 1,
             doc, nombre: an.nombre >= 0 ? limpiar(r[an.nombre]) : '', correo: an.correo >= 0 ? limpiar(r[an.correo]).toLowerCase() : '',
             id: an.id >= 0 ? limpiar(r[an.id]) : '', montoRef: an.monto >= 0 ? numero(r[an.monto]) : NaN,
             detalle: an.estados.map((k) => limpiar(r[k])).filter(Boolean).join(' · '),
@@ -119,7 +119,7 @@ async function leerCarteras() {
       if (!H.rol || H.rol === 'pagos' || !H.regs.size) continue;
       const s = porRol.get(H.rol) || { id: H.rol, rol: H.rol, nombre: ROLES[H.rol][0], def: ROLES[H.rol][1], version: fuente, origen: [], filas: 0, validos: 0, regs: new Map() };
       s.origen.push(`${A.archivo} › ${H.hoja}`); s.filas += H.filas; s.validos += H.validos;
-      for (const [d, r] of H.regs) if (!s.regs.has(d)) s.regs.set(d, r);
+      for (const [d, r] of H.regs) { if (!s.regs.has(d)) s.regs.set(d, { ...r }); else s.regs.get(d).veces += r.veces || 1; }
       porRol.set(H.rol, s);
     }
   }
