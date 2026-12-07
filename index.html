@@ -755,8 +755,11 @@ function procesarFila(tipo, ix, r, archivo) {
     const f = fecha(g('fecha proceso pago')) || fecha(g('fecha estimada pago'));
     const idt = g('id.transaccion'), aut = g('cod.autorizacion');
     const ok = estado === 'AUTORIZADO' && !!aut;
+    // Algunos CSV contienen la secuencia UTF-8 de la Ñ interpretada como Latin-1 o Windows-1252.
+    const nombre = (g('nom. beneficiario') || g('nom. tarjeta habiente'))
+      .replace(/Ã[\u0091‘]/g, 'Ñ').replace(/Ã±/g, 'ñ');
     const id = 'NIUBIZ:' + (idt || ['SIN-ID', g('nro. lote'), doc, g('fecha proceso pago'), g('nro. reintento'), g('importe cargo'), aut].join('|'));
-    return { id, plataforma: 'Niubiz', ok, estado, doc, f, monto: numero(g('importe cargo')), nombre: g('nom. beneficiario') || g('nom. tarjeta habiente'), correo: '', archivo };
+    return { id, plataforma: 'Niubiz', ok, estado, doc, f, monto: numero(g('importe cargo')), nombre, correo: '', archivo };
   }
   if (tipo === 'AFRUS') {
     const estado = g('status').toUpperCase();
@@ -1006,7 +1009,16 @@ function validar(d) {
   if (d.variosNombresBase && !d.editadoNombre) obs.push('La base tiene más de un nombre para este documento');
   if (d.lineas.length > MAX_LINEAS) obs.push(`Tiene ${d.lineas.length} importes distintos (máximo ${MAX_LINEAS})`);
   if (new Set(d.lineas.map((l) => l.anio)).size > 1) obs.push('Pagos de más de un año en el mismo certificado');
-  if (S.metric && d.nombre && S.metric.widthOfTextAtSize(d.nombre, 7) > LAYOUT[d.tipo].nombre.maxW) obs.push('Nombre demasiado largo para el certificado');
+  if (S.metric && d.nombre) {
+    try {
+      const nombre = d.nombre.normalize('NFC');
+      const imprimible = filtrarTexto(S.metric, nombre);
+      if (imprimible !== nombre) obs.push('El nombre tiene caracteres no compatibles con el PDF. Verifica y corrige el nombre');
+      else if (S.metric.widthOfTextAtSize(imprimible, 7) > LAYOUT[d.tipo].nombre.maxW) obs.push('Nombre demasiado largo para el certificado');
+    } catch {
+      obs.push('No se pudo medir el nombre para el PDF. Verifica y corrige el nombre');
+    }
+  }
   d.obs = obs;
   // Lo que falta para ENVIAR por correo no impide EMITIR: el certificado se puede crear y descargar.
   d.obsEnvio = !d.correo ? (d.correos.length > 1 ? `Hay ${d.correos.length} correos: elige uno para enviarlo` : 'Sin correo: se emite, pero no se envía')
@@ -1050,7 +1062,7 @@ async function pdfCertificado(d, numeroCert, P, plantillaDoc, prueba = false) {
   const Tcen = (txt, cx, y, size, font = reg) => { const t = filtrarTexto(font, txt); T(t, cx - font.widthOfTextAtSize(t, size) / 2, y, size, font); };
 
   T(numeroCert, L.numero.x, L.numero.y, L.size);
-  const nom = filtrarTexto(reg, d.nombre);
+  const nom = filtrarTexto(reg, d.nombre.normalize('NFC'));
   T(nom, L.nombre.x, L.nombre.y, ajustar(reg, nom, L.size, L.nombre.maxW));
   T(d.doc, L.doc.x, L.doc.y, L.size);
   if (L.direccion) { const dir = filtrarTexto(reg, d.direccion || ''); T(dir, L.direccion.x, L.direccion.y, ajustar(reg, dir, L.direccion.size, L.direccion.maxW)); }
