@@ -533,17 +533,69 @@ async function regularizarRegistro(nombreLote) {
   pintarLotes();
 }
 
+// Diseño del correo: plantilla-correo-crea.html (Recaudación 2026). Marcadores: {nombre}, {año}, {número}.
+const PLANTILLA_CORREO = `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tu certificado de donación | Amigos Crea+</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f2fb;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f4f2fb">
+    <tr>
+      <td align="center" style="padding:24px 12px;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="max-width:600px;font-family:Arial,Helvetica,sans-serif;color:#25213d;border:1px solid #e5dff3;">
+          <tr>
+            <td bgcolor="#2513b8" style="padding:26px 24px 28px;color:#ffffff;">
+              <p style="margin:0 0 12px;font-size:17px;font-weight:bold;color:#dbf6a2;">Amigos Crea+</p>
+              <h1 style="margin:0;font-size:30px;line-height:1.15;">Gracias por ser parte<br>de Crea+</h1>
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td width="38%" height="6" bgcolor="#def79e" style="font-size:0;line-height:0;">&nbsp;</td>
+                  <td width="36%" height="6" bgcolor="#c8bbff" style="font-size:0;line-height:0;">&nbsp;</td>
+                  <td width="26%" height="6" bgcolor="#ffd5e6" style="font-size:0;line-height:0;">&nbsp;</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px;font-size:16px;line-height:1.55;">
+              <p style="margin:0 0 14px;">Hola, <strong>{nombre}</strong>.</p>
+              <p style="margin:0 0 22px;">Con tu aporte, nos ayudas a seguir creando oportunidades de aprendizaje para niñas, niños, jóvenes y personas adultas mayores.</p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f0ecff" style="border-left:4px solid #4930df;">
+                <tr>
+                  <td style="padding:16px 18px;">
+                    <h2 style="margin:0 0 4px;color:#2513b8;font-size:19px;line-height:1.3;">Tu certificado de donación {año}</h2>
+                    <p style="margin:0 0 9px;font-size:14px;font-weight:bold;">PDF adjunto · N.º {número}</p>
+                    <p style="margin:0;font-size:15px;">El documento incluye los aportes confirmados del período que figura en el certificado.</p>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:22px 0 18px;">Si tienes alguna consulta sobre los aportes registrados, responde a este correo y te ayudaremos a revisarlos.</p>
+              <p style="margin:0;">Con gratitud,<br><strong style="color:#2513b8;">Equipo Crea+</strong></p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+const anioCorreo = (f) => (f.periodo_desde || '').slice(0, 4) || String(ejercicioActual());
+
+function asuntoCorreo(f, prueba) {
+  return `${prueba ? '[PRUEBA] ' : ''}Tu certificado de donación ${anioCorreo(f)} | DNI ${limpiar(f.documento)} | Gracias por ser parte de Crea+`;
+}
+
 function cuerpoCorreo(f) {
-  const nombre = esc(f.nombre);
-  const anio = (f.periodo_desde || '').slice(0, 4) || String(ejercicioActual());
-  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#1d2030;max-width:600px">
-<p>Estimado/a ${nombre}:</p>
-<p>Recibe un cordial saludo del equipo de Crea+.</p>
-<p>Queremos agradecerte por la confianza y el compromiso que has demostrado al apoyar nuestras iniciativas educativas. Gracias a personas como tú, seguimos impulsando oportunidades de aprendizaje y desarrollo para niños, niñas y jóvenes.</p>
-<p>Adjuntamos tu <b>certificado de donación ${esc(anio)}</b> (N.º ${esc(f.numero_certificado)}), emitido con la información validada de tus aportes. Este certificado comprende todas tus donaciones de ${esc(anio)} y reemplaza a cualquier certificado de este año que hayas recibido antes.</p>
-<p>Te recomendamos conservar este documento para tus registros. Si tienes alguna consulta sobre la información consignada, puedes responder a este correo.</p>
-<p>Gracias por ser parte de este esfuerzo compartido.</p>
-<p>Con gratitud,<br><b>Equipo Crea+</b></p></div>`;
+  const datos = { '{nombre}': esc(limpiar(f.nombre)), '{año}': esc(anioCorreo(f)), '{número}': esc(f.numero_certificado) };
+  return PLANTILLA_CORREO.replace(/\{nombre\}|\{año\}|\{número\}/g, (m) => datos[m]);
 }
 
 const PRUEBA_MAX = 3;
@@ -578,7 +630,7 @@ async function enviarLote(nombreLote, prueba) {
       if (!prueba) idx = await registrar({ ...base, estado: 'ENVIANDO' }); // reserva antes de enviar
       await graph('POST', `/users/${encodeURIComponent(M.cfg.buzon)}/sendMail`, {
         message: {
-          subject: `${prueba ? '[PRUEBA] ' : ''}Crea+ | Tu certificado de donación ${(f.periodo_desde || String(ejercicioActual())).slice(0, 4)} N.º ${f.numero_certificado}`,
+          subject: asuntoCorreo(f, prueba),
           body: { contentType: 'HTML', content: cuerpoCorreo(f) },
           toRecipients: [{ emailAddress: { address: prueba ? destinoPrueba : f.correo } }],
           attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: f.archivo, contentType: 'application/pdf', contentBytes: b64(bytes) }],
@@ -632,7 +684,7 @@ async function reenviar(nombreLote, numero, correo) {
     const bytes = await descargar(it);
     await graph('POST', `/users/${encodeURIComponent(M.cfg.buzon)}/sendMail`, {
       message: {
-        subject: `${lote.prueba ? '[PRUEBA] ' : ''}Crea+ | Tu certificado de donación ${(f.periodo_desde || String(ejercicioActual())).slice(0, 4)} N.º ${f.numero_certificado}`,
+        subject: asuntoCorreo(f, lote.prueba),
         body: { contentType: 'HTML', content: cuerpoCorreo(f) },
         toRecipients: [{ emailAddress: { address: correo } }],
         attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: f.archivo, contentType: 'application/pdf', contentBytes: b64(bytes) }],
