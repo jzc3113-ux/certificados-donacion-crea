@@ -191,7 +191,7 @@ def manejar(route):
         if para in fallar:
             fallar.discard(para)
             return j(503 if False else 500, {'error': {'code': 'ErrorX', 'message': 'fallo simulado'}})
-        correos.append({'para': para, 'asunto': msg['subject'], 'adjunto': msg['attachments'][0]['name'], 'bytes': len(msg['attachments'][0]['contentBytes'])})
+        correos.append({'para': para, 'asunto': msg['subject'], 'cuerpo': msg['body']['content'], 'tipo': msg['body']['contentType'], 'adjunto': msg['attachments'][0]['name'], 'mime': msg['attachments'][0]['contentType'], 'bytes': len(msg['attachments'][0]['contentBytes'])})
         return j(202)
     return j(404, {'error': {'code': 'x', 'message': 'ruta no simulada ' + ruta}})
 
@@ -347,6 +347,7 @@ with sync_playwright() as p:
     pg.click('.lote:not(:has(.etq-prueba)) .enviar-prueba')
     pg.wait_for_function("document.querySelector('#envio-texto').textContent.startsWith('Terminado')", timeout=60000)
     check(len(correos) == 3 and all(c['para'] == 'operadora@creamas.org' and c['asunto'].startswith('[PRUEBA]') for c in correos), f'prueba: 3 correos solo a la operadora ({len(correos)})')
+    check(all(re.fullmatch(r'\[PRUEBA\] Tu certificado de donación \d{4} \| DNI \d{8,11} \| Gracias por ser parte de Crea\+', c['asunto']) for c in correos), 'prueba: asunto nuevo con año y DNI, con prefijo [PRUEBA]')
     check(not pg.is_disabled('.lote:not(:has(.etq-prueba)) .enviar-lote'), 'tras la prueba se habilita el envío real')
     pg.screenshot(path=os.path.join(BASE, 'test', 'salida', 'm365_paso4.png'), full_page=True)
     check(pg.evaluate(f'pendientesDe({LOTE}).pend.length') == 6 and pg.evaluate(f'pendientesDe({LOTE}).sinCorreo.length') == 1, 'tras la prueba: 6 pendientes reales y 1 sin correo (no se envía)')
@@ -356,7 +357,9 @@ with sync_playwright() as p:
     pg.click('.lote:not(:has(.etq-prueba)) .enviar-lote')
     pg.wait_for_function("document.querySelector('#envio-texto').textContent.startsWith('Terminado')", timeout=60000)
     check(len(correos) == 5, f'envío real: 5 enviados, 1 falló ({len(correos)})')
-    check(all(c['adjunto'].endswith('.pdf') and c['bytes'] > 100000 for c in correos), 'cada correo lleva su PDF adjunto')
+    check(all(c['adjunto'].endswith('.pdf') and c['mime'] == 'application/pdf' and c['bytes'] > 100000 for c in correos), 'cada correo lleva su PDF adjunto')
+    check(all(re.fullmatch(r'Tu certificado de donación \d{4} \| DNI \d{8,11} \| Gracias por ser parte de Crea\+', c['asunto']) for c in correos), 'envío real: asunto nuevo, sin [PRUEBA]')
+    check(all(c['tipo'] == 'HTML' and 'niñas, niños, jóvenes y personas adultas mayores' in c['cuerpo'] and 'PDF adjunto · N.º 002-' in c['cuerpo'] and not re.search(r'\{(nombre|año|número)\}', c['cuerpo']) for c in correos), 'cuerpo con el diseño nuevo y los datos rellenados')
     check(pg.evaluate(f'pendientesDe({LOTE}).pend.length') == 1, 'queda 1 pendiente (el que falló)')
     # 3) reanudar: solo se envía el pendiente
     pg.evaluate("document.querySelector('#envio-texto').textContent=''")
@@ -374,6 +377,7 @@ with sync_playwright() as p:
     pg.fill('.correo-reenvio', 'nuevo7@ficticio.pe'); pg.click('.btn-reenviar')
     pg.wait_for_function("!M.enviando && document.querySelector('#resultados-reenvio').innerText.includes('Reenviado')", timeout=30000)
     check(len(correos) == 1 and correos[0]['para'] == 'nuevo7@ficticio.pe', 'reenvío a un donante con correo corregido')
+    check(re.fullmatch(r'Tu certificado de donación \d{4} \| DNI \d+ \| Gracias por ser parte de Crea\+', correos[0]['asunto']) and correos[0]['adjunto'].endswith('.pdf') and correos[0]['bytes'] > 100000, 'reenvío: asunto nuevo y PDF adjunto')
     check([f[8] for f in filas if f[2]].count('REENVIADO') == 1 and pg.evaluate(f'pendientesDe({LOTE}).pend.length') == 0, 'reenvío anotado en el registro; nada queda pendiente')
     # 4) nueva sesión: los mismos donantes quedan bloqueados y el número sigue
     pg.reload(); pg.wait_for_selector('#btn-salir')
