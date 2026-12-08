@@ -359,7 +359,7 @@ with sync_playwright() as p:
     check(len(correos) == 5, f'envío real: 5 enviados, 1 falló ({len(correos)})')
     check(all(c['adjunto'].endswith('.pdf') and c['mime'] == 'application/pdf' and c['bytes'] > 100000 for c in correos), 'cada correo lleva su PDF adjunto')
     check(all(re.fullmatch(r'Tu certificado de donación \d{4} \| DNI \d{8,11} \| Gracias por ser parte de Crea\+', c['asunto']) for c in correos), 'envío real: asunto nuevo, sin [PRUEBA]')
-    check(all(c['tipo'] == 'HTML' and 'niñas, niños, jóvenes y personas adultas mayores' in c['cuerpo'] and 'PDF adjunto · N.º 002-' in c['cuerpo'] and not re.search(r'\{(nombre|año|número)\}', c['cuerpo']) for c in correos), 'cuerpo con el diseño nuevo y los datos rellenados')
+    check(all(c['tipo'] == 'HTML' and 'Gracias por todo lo que hicimos' in c['cuerpo'] and 'PDF adjunto · N.º 002-' in c['cuerpo'] and re.search(r'Hola, [A-ZÁÉÍÓÚÑ][a-záéíóúñ]+:', c['cuerpo']) and not re.search(r'\{(saludo|año|número)\}', c['cuerpo']) for c in correos), 'cuerpo con el diseño nuevo, saludo con el primer nombre y datos rellenados')
     check(pg.evaluate(f'pendientesDe({LOTE}).pend.length') == 1, 'queda 1 pendiente (el que falló)')
     # 3) reanudar: solo se envía el pendiente
     pg.evaluate("document.querySelector('#envio-texto').textContent=''")
