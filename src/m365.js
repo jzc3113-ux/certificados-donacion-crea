@@ -533,57 +533,142 @@ async function regularizarRegistro(nombreLote) {
   pintarLotes();
 }
 
-// Diseño del correo: plantilla-correo-crea.html (Recaudación 2026). Marcadores: {nombre}, {año}, {número}.
-const PLANTILLA_CORREO = `<!doctype html>
-<html lang="es">
+// Diseño del correo (identidad del comunicado a donantes 2026). Marcadores: {saludo}, {año}, {número}.
+// Solo cambia el contenido visual: asunto, destinatarios, adjuntos y registros se arman en enviarLote/reenviar.
+const PLANTILLA_CORREO = `<!DOCTYPE html>
+<html lang="es" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tu certificado de donación | Amigos Crea+</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+<title>Tu certificado de donación {año} | Amigos Crea+</title>
+<!--[if !mso]><!--><link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&amp;family=Oswald:wght@500;600&amp;display=swap" rel="stylesheet"><!--<![endif]-->
+<!--[if mso]>
+<noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
+<style>table,td,div,p,a,span,h1,h2{font-family:Arial,Helvetica,sans-serif !important;}</style>
+<![endif]-->
+<style>
+  body{margin:0;padding:0;width:100% !important;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;}
+  table{border-collapse:separate;mso-table-lspace:0pt;mso-table-rspace:0pt;}
+  img{border:0;outline:none;text-decoration:none;-ms-interpolation-mode:bicubic;display:block;}
+  a{color:#0C00C0;}
+  @media only screen and (max-width:640px){
+    .shell{width:100% !important;border-radius:0 !important;}
+    .px{padding-left:22px !important;padding-right:22px !important;}
+    .hero-title{font-size:36px !important;line-height:40px !important;}
+    .quote{font-size:22px !important;line-height:28px !important;}
+    .card{padding:22px 20px !important;}
+    .logo{width:150px !important;}
+  }
+  @media only screen and (max-width:380px){
+    .px{padding-left:18px !important;padding-right:18px !important;}
+    .hero-title{font-size:30px !important;line-height:34px !important;}
+  }
+</style>
 </head>
-<body style="margin:0;padding:0;background-color:#f4f2fb;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f4f2fb">
-    <tr>
-      <td align="center" style="padding:24px 12px;">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="max-width:600px;font-family:Arial,Helvetica,sans-serif;color:#25213d;border:1px solid #e5dff3;">
-          <tr>
-            <td bgcolor="#2513b8" style="padding:26px 24px 28px;color:#ffffff;">
-              <p style="margin:0 0 12px;font-size:17px;font-weight:bold;color:#dbf6a2;">Amigos Crea+</p>
-              <h1 style="margin:0;font-size:30px;line-height:1.15;">Gracias por ser parte<br>de Crea+</h1>
-            </td>
-          </tr>
-          <tr>
-            <td>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                <tr>
-                  <td width="38%" height="6" bgcolor="#def79e" style="font-size:0;line-height:0;">&nbsp;</td>
-                  <td width="36%" height="6" bgcolor="#c8bbff" style="font-size:0;line-height:0;">&nbsp;</td>
-                  <td width="26%" height="6" bgcolor="#ffd5e6" style="font-size:0;line-height:0;">&nbsp;</td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:24px;font-size:16px;line-height:1.55;">
-              <p style="margin:0 0 14px;">Hola, <strong>{nombre}</strong>.</p>
-              <p style="margin:0 0 22px;">Con tu aporte, nos ayudas a seguir creando oportunidades de aprendizaje para niñas, niños, jóvenes y personas adultas mayores.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f0ecff" style="border-left:4px solid #4930df;">
-                <tr>
-                  <td style="padding:16px 18px;">
-                    <h2 style="margin:0 0 4px;color:#2513b8;font-size:19px;line-height:1.3;">Tu certificado de donación {año}</h2>
-                    <p style="margin:0 0 9px;font-size:14px;font-weight:bold;">PDF adjunto · N.º {número}</p>
-                    <p style="margin:0;font-size:15px;">El documento incluye los aportes confirmados del período que figura en el certificado.</p>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:22px 0 18px;">Si tienes alguna consulta sobre los aportes registrados, responde a este correo y te ayudaremos a revisarlos.</p>
-              <p style="margin:0;">Con gratitud,<br><strong style="color:#2513b8;">Equipo Crea+</strong></p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
+<body style="margin:0;padding:0;background-color:#FFFFFF;">
+
+<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:#FFFFFF;">
+Te compartimos tu certificado de donación {año}. Gracias por ser parte de nuestra historia.&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;
+</div>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FFFFFF;">
+<tr>
+<td align="center" style="padding:28px 12px;">
+
+<!--[if mso]><table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" class="shell" width="640" cellpadding="0" cellspacing="0" border="0" style="width:640px;max-width:640px;background-color:#FFFFFF;border-radius:28px;border:1px solid #E6E4F7;">
+
+  <!-- ================= CABECERA ================= -->
+  <tr>
+    <td class="px" bgcolor="#0C00C0" style="background-color:#0C00C0;border-radius:28px 28px 0 0;padding:32px 44px 40px 44px;">
+      <img class="logo" src="https://res.cloudinary.com/deealylu6/image/upload/v1778781693/Dise%C3%B1o_sin_t%C3%ADtulo_1_qmj6o7.png" width="170" alt="Crea+" style="display:block;width:170px;height:auto;border:0;margin:0 0 28px 0;">
+      <span style="display:inline-block;padding:6px 16px;border-radius:999px;background-color:#FF98DD;font-family:'Atkinson Hyperlegible',Arial,Helvetica,sans-serif;font-size:13px;line-height:16px;font-weight:bold;letter-spacing:1.4px;text-transform:uppercase;color:#0C00C0;">Amigos Crea+</span>
+      <h1 class="hero-title" style="margin:18px 0 0 0;font-family:Oswald,'Arial Narrow','Helvetica Neue',Arial,sans-serif;text-transform:uppercase;letter-spacing:0.3px;font-size:46px;line-height:50px;font-weight:600;color:#FFFFFF;">
+        Gracias por todo lo que hicimos <span style="color:#FFE667;">posible juntos.</span>
+      </h1>
+    </td>
+  </tr>
+
+  <!-- Franja de colores institucionales -->
+  <tr>
+    <td style="padding:0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td width="34%" height="8" bgcolor="#A8DE73" style="background-color:#A8DE73;font-size:0;line-height:0;">&nbsp;</td>
+          <td width="33%" height="8" bgcolor="#FFE667" style="background-color:#FFE667;font-size:0;line-height:0;">&nbsp;</td>
+          <td width="33%" height="8" bgcolor="#FF98DD" style="background-color:#FF98DD;font-size:0;line-height:0;">&nbsp;</td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+
+  <!-- ================= SALUDO ================= -->
+  <tr>
+    <td class="px" style="padding:38px 48px 8px 48px;">
+      <p style="margin:0 0 16px 0;font-family:'Atkinson Hyperlegible',Arial,Helvetica,sans-serif;font-size:19px;line-height:26px;font-weight:bold;color:#1F1F2E;">{saludo}</p>
+      <p style="margin:0;font-family:'Atkinson Hyperlegible',Arial,Helvetica,sans-serif;font-size:17px;line-height:28px;color:#1F1F2E;">Gracias por ser parte de nuestra historia. Con tu donación, nos ayudaste a <strong style="color:#0C00C0;">crear oportunidades, despertar talentos y acompañar a quienes más lo necesitan.</strong></p>
+    </td>
+  </tr>
+
+  <!-- ================= CERTIFICADO ================= -->
+  <tr>
+    <td class="px" style="padding:26px 48px 8px 48px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td class="card" bgcolor="#F4F3FF" style="background-color:#F4F3FF;border:2px solid #0C00C0;border-radius:24px;padding:26px 28px;">
+            <p style="margin:0 0 10px 0;font-family:Oswald,'Arial Narrow','Helvetica Neue',Arial,sans-serif;text-transform:uppercase;letter-spacing:0.3px;font-size:24px;line-height:28px;font-weight:600;color:#0C00C0;">Tu certificado de donación {año}</p>
+            <p style="margin:0 0 16px 0;font-family:'Atkinson Hyperlegible',Arial,Helvetica,sans-serif;font-size:17px;line-height:27px;color:#1F1F2E;">Te compartimos tu certificado de donación en el documento adjunto.</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td bgcolor="#A8DE73" style="background-color:#A8DE73;border-radius:999px;padding:9px 18px;font-family:'Atkinson Hyperlegible',Arial,Helvetica,sans-serif;font-size:15px;line-height:20px;font-weight:bold;color:#0C00C0;">📎 PDF adjunto · <span style="white-space:nowrap;">N.º {número}</span></td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+
+  <!-- ================= GRATITUD ================= -->
+  <tr>
+    <td class="px" style="padding:18px 48px 8px 48px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td class="card" bgcolor="#FF98DD" style="background-color:#FF98DD;border-radius:24px;padding:26px 28px;">
+            <p class="quote" style="margin:0;font-family:Oswald,'Arial Narrow','Helvetica Neue',Arial,sans-serif;font-size:24px;line-height:31px;font-weight:500;color:#0C00C0;">Lo que construimos juntos va mucho más allá de un certificado. Gracias por tu confianza y por creer en nosotros.</p>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+
+  <!-- ================= FIRMA ================= -->
+  <tr>
+    <td class="px" style="padding:30px 48px 34px 48px;">
+      <p style="margin:0 0 4px 0;font-family:'Atkinson Hyperlegible',Arial,Helvetica,sans-serif;font-size:17px;line-height:24px;color:#1F1F2E;">Con gratitud y cariño,</p>
+      <p style="margin:0 0 22px 0;font-family:'Atkinson Hyperlegible',Arial,Helvetica,sans-serif;font-size:17px;line-height:24px;font-weight:bold;color:#0C00C0;">Equipo de Amigos Crea+</p>
+      <p style="margin:0;font-family:'Atkinson Hyperlegible',Arial,Helvetica,sans-serif;font-size:15px;line-height:23px;color:#5B5B6B;">Si tienes alguna consulta sobre tu certificado, puedes responder directamente a este correo.</p>
+    </td>
+  </tr>
+
+  <!-- ================= PIE ================= -->
+  <tr>
+    <td class="px" bgcolor="#0C00C0" style="padding:26px 48px 28px 48px;background-color:#0C00C0;border-radius:0 0 28px 28px;">
+      <img src="https://res.cloudinary.com/deealylu6/image/upload/v1778781693/Dise%C3%B1o_sin_t%C3%ADtulo_1_qmj6o7.png" width="110" alt="Crea+" style="display:block;width:110px;height:auto;border:0;margin:0 0 12px 0;">
+      <p style="margin:0;font-family:'Atkinson Hyperlegible',Arial,Helvetica,sans-serif;font-size:12px;line-height:19px;color:#D9D6FF;">Crea+ · Lima, Perú. Recibes este correo porque formas parte de la comunidad de Amigos Crea+.</p>
+    </td>
+  </tr>
+
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+
+</td>
+</tr>
+</table>
+
 </body>
 </html>`;
 
@@ -593,9 +678,20 @@ function asuntoCorreo(f, prueba) {
   return `${prueba ? '[PRUEBA] ' : ''}Tu certificado de donación ${anioCorreo(f)} | DNI ${limpiar(f.documento)} | Gracias por ser parte de Crea+`;
 }
 
+// "Hola, María:" con el primer nombre en tipo título (nunca en mayúsculas). Empresas (RUC) o sin nombre: "Hola:".
+function saludoCorreo(f) {
+  let nom = limpiar(f.nombre);
+  if (nom.includes(',')) nom = limpiar(nom.split(',').slice(1).join(' ')); // "APELLIDOS, NOMBRES"
+  const palabras = nom.split(' ').filter((w) => w && !/^(sr|sra|srta|dr|dra)\.?$/i.test(w));
+  if (!palabras.length || normDoc(f.documento).length === 11 || /^sin\b/i.test(nom)) return 'Hola:';
+  const primer = palabras[0].replace(/[^\p{L}'-]/gu, '').toLocaleLowerCase('es-PE')
+    .replace(/(^|[-'])(\p{L})/gu, (m, sep, c) => sep + c.toLocaleUpperCase('es-PE'));
+  return primer ? `Hola, ${esc(primer)}:` : 'Hola:';
+}
+
 function cuerpoCorreo(f) {
-  const datos = { '{nombre}': esc(limpiar(f.nombre)), '{año}': esc(anioCorreo(f)), '{número}': esc(f.numero_certificado) };
-  return PLANTILLA_CORREO.replace(/\{nombre\}|\{año\}|\{número\}/g, (m) => datos[m]);
+  const datos = { '{saludo}': saludoCorreo(f), '{año}': esc(anioCorreo(f)), '{número}': esc(f.numero_certificado) };
+  return PLANTILLA_CORREO.replace(/\{saludo\}|\{año\}|\{número\}/g, (m) => datos[m]);
 }
 
 const PRUEBA_MAX = 3;
