@@ -341,7 +341,7 @@ tr.warn td { background:var(--ambar2); }
   <div class="fila">
     <div class="campo"><label for="filtro">Mostrar</label>
       <select id="filtro">
-        <option value="LISTO">Elegibles</option><option value="SEL">Seleccionados</option><option value="REVISAR">Observados (necesitan tu ayuda)</option><option value="SINCORREO">Elegibles sin correo</option><option value="EMITIDO">Ya emitidos este ejercicio</option><option value="TODOS">Todos</option>
+        <option value="LISTO">Elegibles</option><option value="SEL">Seleccionados</option><option value="REVISAR">Observados (necesitan tu ayuda)</option><option value="M12">Elegibles que donaron los 12 meses</option><option value="MFALTAN">Elegibles a los que les faltan meses</option><option value="SINCORREO">Elegibles sin correo</option><option value="EMITIDO">Ya emitidos este ejercicio</option><option value="TODOS">Todos</option>
       </select></div>
     <div class="campo"><label for="buscar">Buscar</label><input id="buscar" placeholder="Nombre, DNI o correo"></div>
   </div>
@@ -897,6 +897,14 @@ function params() {
   };
 }
 
+// Meses distintos con pago exitoso en el período (informativo: no cambia quién es elegible).
+function nMeses(d) { return new Set(d.pagos.filter((p) => p.f).map((p) => p.f.m)).size; }
+function badgeMeses(d) {
+  const n = nMeses(d);
+  const faltan = [...Array(12).keys()].map((i) => i + 1).filter((m) => !d.pagos.some((p) => p.f && p.f.m === m)).map((m) => MESES_CORTO[m - 1]);
+  const tip = n === 12 ? 'Donó en los 12 meses' : `Sin pago en: ${faltan.join(', ')}`;
+  return `<span class="small ${n === 12 ? '' : 'muted'}" title="${tip}" style="white-space:nowrap;${n === 12 ? 'color:#2e7d32;font-weight:700' : ''}">${n === 12 ? '✓ ' : ''}${n}/12 meses</span>`;
+}
 function mesesTexto(meses, anio, concepto, font, size, maxW) {
   const ms = [...new Set(meses)].sort((a, b) => a - b);
   const pref = `${concepto} – Período ${anio} (`;
@@ -1098,7 +1106,7 @@ function pintarArchivos() {
 
 function filtrados() {
   const f = $('#filtro').value, q = sinTildes($('#buscar').value);
-  return S.donantes.filter((d) => (f === 'TODOS' || (f === 'SEL' ? d.sel : f === 'SINCORREO' ? d.estado === 'LISTO' && !!d.obsEnvio : d.estado === f)) &&
+  return S.donantes.filter((d) => (f === 'TODOS' || (f === 'SEL' ? d.sel : f === 'SINCORREO' ? d.estado === 'LISTO' && !!d.obsEnvio : f === 'M12' ? d.estado === 'LISTO' && nMeses(d) === 12 : f === 'MFALTAN' ? d.estado === 'LISTO' && nMeses(d) < 12 : d.estado === f)) &&
     (!q || sinTildes(d.nombre + ' ' + d.doc + ' ' + d.correo).includes(q)));
 }
 
@@ -1131,7 +1139,7 @@ function pintarRevision() {
       <td><span class="estado ${d.estado}">${d.estado === 'LISTO' ? 'Elegible' : d.estado === 'EMITIDO' ? 'Ya emitido' : 'Observado'}</span></td>
       <td><input data-i="${i}" class="ed-nombre" value="${esc(d.nombre)}"></td>
       <td>${esc(d.doc)}</td><td>${correoCampo}</td>
-      <td class="num">${d.pagos.length}</td><td class="num">${soles(d.total)}</td>
+      <td class="num">${d.pagos.length}<br>${badgeMeses(d)}</td><td class="num">${soles(d.total)}</td>
       <td class="small" style="white-space:nowrap">${d.lineas.map((l) => `${l.cantidad} × ${soles(l.valor)}`).join('<br>')}<br><span class="muted">${esc(d.plataformas)}</span></td>
       <td class="small">${d.tipo === 'empresas' ? `<input data-i="${i}" class="ed-dir" value="${esc(d.direccion)}" placeholder="Dirección de la empresa"><br>` : ''}${d.emitido ? `Ya tiene el certificado ${esc(d.emitido)} de ${d.ejercicio}<br>` : ''}${d.obs.map(esc).join('<br>')}${d.obsEnvio ? `<br><span class="aviso-envio">✉ ${esc(d.obsEnvio)}</span>` : ''}${d.nota ? `<br><span class="muted">${esc(d.nota)}</span>` : ''}</td>
       <td><button class="sec ver" data-i="${i}" style="padding:5px 12px;white-space:nowrap">Ver PDF</button></td></tr>`;
