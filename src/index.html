@@ -341,9 +341,14 @@ tr.warn td { background:var(--ambar2); }
   <div class="fila">
     <div class="campo"><label for="filtro">Mostrar</label>
       <select id="filtro">
-        <option value="LISTO">Elegibles</option><option value="SEL">Seleccionados</option><option value="REVISAR">Observados (necesitan tu ayuda)</option><option value="M12">Elegibles que donaron los 12 meses</option><option value="MFALTAN">Elegibles a los que les faltan meses</option><option value="SINCORREO">Elegibles sin correo</option><option value="EMITIDO">Ya emitidos este ejercicio</option><option value="TODOS">Todos</option>
+        <option value="LISTO">Elegibles</option><option value="SEL">Seleccionados</option><option value="REVISAR">Observados (necesitan tu ayuda)</option><option value="M12">Elegibles que donaron los 12 meses</option><option value="MFALTAN">Elegibles a los que les faltan meses</option><option value="NCORTO">Personas con nombre corto (2 palabras o menos)</option><option value="SINCORREO">Elegibles sin correo</option><option value="EMITIDO">Ya emitidos este ejercicio</option><option value="TODOS">Todos</option>
       </select></div>
     <div class="campo"><label for="buscar">Buscar</label><input id="buscar" placeholder="Nombre, DNI o correo"></div>
+    <div class="campo"><label for="orden">Ordenar por</label>
+      <select id="orden"><option value="NOMBRE">Nombre (A–Z)</option><option value="TOT_D">Total donado: de mayor a menor</option><option value="TOT_A">Total donado: de menor a mayor</option><option value="MES_D">Meses donados: de más a menos</option><option value="MES_A">Meses donados: de menos a más</option></select></div>
+    <div class="campo"><label for="monto-min">Total desde (S/)</label><input id="monto-min" type="number" min="0" step="any" inputmode="decimal" placeholder="mínimo" style="width:110px"></div>
+    <div class="campo"><label for="monto-max">Total hasta (S/)</label><input id="monto-max" type="number" min="0" step="any" inputmode="decimal" placeholder="máximo" style="width:110px"></div>
+    <div class="campo"><label>&nbsp;</label><button class="sec" id="btn-excel-lista" type="button">Descargar Excel de esta lista</button></div>
   </div>
   <div class="barra-sel" id="barra-sel" aria-live="polite"></div>
   <div class="fila" hidden>
