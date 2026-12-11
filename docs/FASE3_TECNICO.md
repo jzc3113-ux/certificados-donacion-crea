@@ -60,6 +60,19 @@ Las ediciones hechas en la tabla de «Emitir certificados» también se guardan,
 - **Calidad de datos:** tarjetas por problema (sin nombre, sin correo, DNI/RUC inválido, correo con varios documentos,
   nombres contradictorios, pagos sin identificación, posibles repetidos, estados que cambiaron, corregidos a mano y
   solicitudes). Permite exportar a CSV, completar en Excel e importar con vista previa: las filas inválidas no se guardan.
+- **Nombres posiblemente incompletos (Calidad):** personas (no empresas: sin RUC ni nombres con forma de empresa) cuyo
+  nombre tiene una o dos palabras, incluidos los ya corregidos a mano. Se exporta con el mismo CSV del importador.
+- **Filtros del paso 2:** «Aportaron en diciembre» (al menos un cobro exitoso, válido y no excluido en diciembre del
+  ejercicio, sin importar cuántos meses aportó) y «Donantes desafiliados (desafiliación confirmada)».
+- **Estado de afiliación (src/carteras.js, `desafiliacion`):** cada suscripción se guarda por plataforma + id de
+  suscripción (nunca solo por DNI; una fila sin id es un registro aparte). Vale su estado más reciente: fecha del estado
+  (cancelación/baja/actualización), luego el archivo más reciente, luego el orden de lectura. La cartera vigente aporta
+  bajas por plataforma con su fecha («Desafiliación registrada en Niubiz: dd/mm/aaaa», «… corroborada = Sí»). Resultado:
+  *confirmada* (cada plataforma en la que aportó tiene una baja fechada, sin suscripciones activas ni aportes
+  posteriores), *por revisar* (aportes posteriores a la baja), *activa* o *información insuficiente* (plataforma con
+  aportes sin evidencia, baja sin fecha o sin plataforma, estados como pausado). La falta de datos de AFRUS o MC Procesos
+  nunca cuenta como baja; MC no tiene fuente de bajas. El filtro solo muestra las confirmadas; la fila muestra
+  plataforma, fecha y fuente. Solicitudes, pausas y pagos denegados no son bajas.
 - **Ficha por pestañas:** Resumen, Datos personales (editables con fuente obligatoria), Historial de aportes (todos los
   estados, con exclusión), Certificados (ver, descargar, enviar/reenviar, sustento, solicitar rectificación o anulación),
   Solicitudes y Actividad.

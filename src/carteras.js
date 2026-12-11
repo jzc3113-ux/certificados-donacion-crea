@@ -51,6 +51,8 @@ function analizarHoja(filas) {
     return {
       fila: i, doc: col, nombre: buscar(/^nombre/), correo: buscar(/^correo|e-?mail/), id: buscar(/^id_cartera|^id cartera/),
       monto: buscar(/^monto/), estados: cab.map((c, k) => [c, k]).filter(([c]) => /estado|prioridad|tratamiento|tipo de solicitud|preparacion|motivo|segmento|programa/.test(c)).slice(0, 3).map(([, k]) => k),
+      // Columnas que pueden confirmar una baja (estado de afiliación, del proveedor u operativo, o «desafiliación corroborada»).
+      afil: cab.map((c, k) => [c, k]).filter(([c]) => /afiliacion|estado proveedor|estado formulario|estado operativo|corroborad/.test(c)).map(([, k]) => k),
       cab: filas[i],
     };
   }
@@ -105,6 +107,7 @@ async function leerCarteras() {
             doc, nombre: an.nombre >= 0 ? limpiar(r[an.nombre]) : '', correo: an.correo >= 0 ? limpiar(r[an.correo]).toLowerCase() : '',
             id: an.id >= 0 ? limpiar(r[an.id]) : '', montoRef: an.monto >= 0 ? numero(r[an.monto]) : NaN,
             detalle: an.estados.map((k) => limpiar(r[k])).filter(Boolean).join(' · '),
+            bajas: evidenciasBaja(an.afil.map((k) => [limpiar(an.cab[k]), limpiar(r[k])]).filter(([, v]) => v), `${A.archivo} › ${H.hoja}`),
           });
         }
       }
@@ -119,7 +122,7 @@ async function leerCarteras() {
       if (!H.rol || H.rol === 'pagos' || !H.regs.size) continue;
       const s = porRol.get(H.rol) || { id: H.rol, rol: H.rol, nombre: ROLES[H.rol][0], def: ROLES[H.rol][1], version: fuente, origen: [], filas: 0, validos: 0, regs: new Map() };
       s.origen.push(`${A.archivo} › ${H.hoja}`); s.filas += H.filas; s.validos += H.validos;
-      for (const [d, r] of H.regs) { if (!s.regs.has(d)) s.regs.set(d, { ...r }); else s.regs.get(d).veces += r.veces || 1; }
+      for (const [d, r] of H.regs) { if (!s.regs.has(d)) s.regs.set(d, { ...r }); else { const x = s.regs.get(d); x.veces += r.veces || 1; x.bajas = [...(x.bajas || []), ...(r.bajas || [])]; } }
       porRol.set(H.rol, s);
     }
   }
@@ -207,4 +210,70 @@ function exportarSinCoincidencia(id) {
   const s = (Pn.segmentos || []).find((x) => x.id === id); const c = cruceSegmento(s);
   descargarCSV(`sin_coincidencia_${id}.csv`, [['segmento', 'dni_ruc', 'nombre', 'id_cartera', 'dato_cartera', 'motivo'],
     ...c.sinCoincidencia.map((d) => { const r = s.regs.get(d); return [s.nombre, d, r.nombre, r.id, r.detalle, 'No aparece en los reportes de pago cargados']; })]);
+}
+
+/* Evidencias de baja de una fila de la cartera: plataforma, fecha y fuente. Solo cuentan bajas registradas o
+   corroboradas; nunca solicitudes, pausas, «no consta» ni «no identificado». */
+function evidenciasBaja(pares, hoja) {
+  const app = pares.find(([c]) => /aplicativo/.test(sinTildes(c)));
+  const platFila = app ? plataformaDeTexto(app[1]) : '';
+  const fechaDe = (v) => { const m = String(v).match(/\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2}/); return m ? fecha(m[0]) : null; };
+  const out = [];
+  for (const [cab, v] of pares) {
+    const t = sinTildes(v), c = sinTildes(cab);
+    const baja = /desafiliacion (registrada|confirmada)|^desafiliad[oa]$|^dad[oa] de baja$/.test(t) && !/solicit|pausa|no consta|no identificad/.test(t);
+    const corroborada = /desafiliacion.*(corroborada|confirmada)/.test(c) && /^(true|verdadero|si|1|x)$/.test(t);
+    if (!baja && !corroborada) continue;
+    out.push({ plataforma: plataformaDeTexto(corroborada ? cab : v) || platFila || 'Desconocida', sub: '', estado: 'DESAFILIADO', f: baja ? fechaDe(v) : null,
+      archivo: `Cartera › ${hoja} › ${cab}`, texto: corroborada ? `${cab} = Sí` : v, cartera: true });
+  }
+  for (const e of out) if (!e.f) { const o = out.find((x) => x.f && x.plataforma === e.plataforma); if (o) e.f = o.f; } // «corroborada» toma la fecha de la baja de la misma fila
+  return out;
+}
+
+/* Estado de afiliación del donante en el ejercicio, con la evidencia que lo sustenta:
+   CONFIRMADA   cada plataforma en la que aportó tiene una baja fechada, no hay suscripciones vigentes ni aportes posteriores;
+   REVISAR      hay baja, pero también aportes posteriores a ella;
+   ACTIVA       alguna suscripción sigue activa según su evidencia más reciente;
+   INSUFICIENTE hay datos, pero no alcanzan (plataforma sin evidencia, baja sin fecha o sin plataforma, estados no concluyentes).
+   La falta de datos de una plataforma (p. ej. AFRUS o MC Procesos) nunca se toma como baja. */
+const AFIL_BAJA = /^(CANCELED|CANCELLED|CANCELADO|CANCELADA|DESAFILIADO|DESAFILIADA)$/;
+const AFIL_ACTIVA = /^(ACTIVE|ACTIVO|ACTIVA|AFILIADO|AFILIADA)$/;
+const fTxtAfil = (f) => (f ? `${String(f.d).padStart(2, '0')}/${String(f.m).padStart(2, '0')}/${f.y}` : 'sin fecha');
+const evAfil = (e) => `${e.plataforma}, ${fTxtAfil(e.f)}, ${e.cartera ? e.archivo : `reporte ${e.archivo}${e.sub ? ` (suscripción ${e.sub})` : ''}`}`;
+function desafiliacion(d) {
+  const recs = [...((S.afiliaciones && S.afiliaciones.get(d.doc)) || new Map()).values()];
+  for (const c of Pn.segmentos || []) { const r = c.regs.get(d.doc); if (r && r.bajas) recs.push(...r.bajas); }
+  if (!recs.length) return null;
+  const porPlat = new Map();
+  for (const r of recs) { const l = porPlat.get(r.plataforma) || []; l.push(r); porPlat.set(r.plataforma, l); }
+  const ev = [], insuf = []; let revisar = '';
+  for (const [P, l] of porPlat) {
+    const bajas = l.filter((r) => AFIL_BAJA.test(r.estado));
+    const ult = bajas.filter((r) => r.f).sort((a, b) => fkey(b.f) - fkey(a.f))[0];
+    for (const r of l.filter((x) => !AFIL_BAJA.test(x.estado))) {
+      // Superada por una baja posterior de la misma plataforma que no distingue suscripción (cartera o fila sin id).
+      if (r.f && bajas.some((b) => b.f && fkey(b.f) > fkey(r.f) && (b.cartera || b.sinId || r.sinId))) continue;
+      if (AFIL_ACTIVA.test(r.estado)) {
+        if (r.f || !bajas.length) return { estado: 'ACTIVA', texto: `Afiliación activa: ${evAfil(r)}`, ev: [r] };
+        insuf.push(`${P}: afiliación activa sin fecha y una baja registrada; no se sabe cuál es más reciente`);
+      } else insuf.push(`${P}: estado ${r.estado} (${evAfil(r)})`);
+    }
+    if (P === 'Desconocida' || !bajas.length) continue;
+    if (!ult) { insuf.push(`${P}: baja sin fecha (${evAfil(bajas[0])})`); continue; }
+    ev.push(ult);
+    const post = d.pagos.filter((p) => p.plataforma === P && p.f && fkey(p.f) > fkey(ult.f));
+    if (post.length && !revisar) revisar = `aporte del ${fTxtAfil(post[post.length - 1].f)} en ${P} posterior a la baja (${evAfil(ult)})`;
+  }
+  for (const P of new Set(d.pagos.map((p) => p.plataforma))) {
+    if (!ev.some((e) => e.plataforma === P) && !insuf.some((t) => t.startsWith(P + ':'))) insuf.push(`${P}: tiene aportes y no hay evidencia de baja en esa plataforma`);
+  }
+  const otras = (porPlat.get('Desconocida') || []).filter((r) => AFIL_BAJA.test(r.estado)).map((r) => `${r.texto || r.estado} (${r.archivo}, sin plataforma)`);
+  if (revisar) return { estado: 'REVISAR', texto: `Desafiliación por revisar: ${revisar}${insuf.length ? '; ' + insuf.join('; ') : ''}`, ev };
+  if (insuf.length || !ev.length) return { estado: 'INSUFICIENTE', texto: `Desafiliación con información insuficiente: ${[...insuf, ...otras].join('; ')}`, ev };
+  return { estado: 'CONFIRMADA', texto: `Desafiliación confirmada: ${ev.map(evAfil).join(' · ')}`, ev };
+}
+function notaDesafiliacion(d) {
+  const x = desafiliacion(d);
+  return x ? `<br><span class="${x.estado === 'REVISAR' ? 'aviso-envio' : 'muted'}">${esc(x.texto)}</span>` : '';
 }

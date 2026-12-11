@@ -46,6 +46,7 @@ const S = {
   version: 0,            // sube cada vez que se releen las fuentes (invalida cálculos guardados)
   cambiosEstado: [],     // misma transacción con estados distintos en reportes distintos
   suscripciones: 0,      // filas de reportes de suscripciones (no son pagos)
+  afiliaciones: new Map(), // doc -> Map(plataforma|id de suscripción -> último estado {estado, f, archivo, orden}) (no son pagos)
   excluidos: new Map(),  // id de pago -> corrección que lo excluye (p. ej. pago repetido entre plataformas)
   noDuplicado: new Set(),// pares "idA|idB" confirmados como pagos distintos
   asignados: new Map(),  // id de pago sin DNI -> DNI asignado a mano (verificado)
@@ -234,7 +235,35 @@ function agregarPago(p) {
   return false;
 }
 
-/* Reportes de suscripciones (afiliaciones): tienen documento y estado, pero no son cobros. */
+/* Reportes de suscripciones (afiliaciones): tienen documento y estado, pero no son cobros; nunca suman montos.
+   Para el filtro «Donantes desafiliados» se guarda cada suscripción por separado (plataforma + id de suscripción,
+   nunca solo el DNI) con su estado más reciente. Una fila sin id de suscripción queda como registro aparte. */
+function plataformaDeTexto(t) {
+  const s = sinTildes(t);
+  return /niubiz/.test(s) ? 'Niubiz' : /afrus/.test(s) ? 'AFRUS' : /\bmc\b|izipay|mc ?procesos/.test(s) ? 'MC Procesos' : '';
+}
+// Fecha del estado (cancelación, baja, actualización). La fecha de creación de la suscripción no sirve.
+function fechaEstado(ix, r) {
+  for (const k of Object.keys(ix)) if (/cancel|baja|desafili|updated|modific|fecha.*estado|status.*(date|at)$/.test(k)) { const f = fecha(r[ix[k]]); if (f) return f; }
+  return null;
+}
+// Más reciente: la fecha del estado; si empatan o falta, el archivo más reciente; al final, el orden de lectura.
+function masReciente(a, b) {
+  const fa = a.f ? fkey(a.f) : -1, fb = b.f ? fkey(b.f) : -1;
+  if (fa !== fb) return fa > fb;
+  if ((a.orden || 0) !== (b.orden || 0)) return (a.orden || 0) > (b.orden || 0);
+  return a.seq > b.seq;
+}
+function anotarAfiliacion(doc, a) {
+  doc = normDoc(doc); const estado = limpiar(a.estado).toUpperCase(); const sub = limpiar(a.sub);
+  if (!doc || !estado) return;
+  S.afilSeq = (S.afilSeq || 0) + 1;
+  const rec = { ...a, sub, estado, seq: S.afilSeq, sinId: !sub };
+  const clave = sub ? `${a.plataforma}|${sub}` : `${a.plataforma}|sin-id|${S.afilSeq}`;
+  const m = S.afiliaciones.get(doc) || new Map(); const prev = m.get(clave);
+  if (!prev || masReciente(rec, prev)) m.set(clave, rec);
+  S.afiliaciones.set(doc, m);
+}
 const ESTADO_COBRO = /^(SUCCEEDED|FAILED|REFUNDED|PENDING|DECLINED|ERROR|CHARGEBACK|AUTORIZADO|DENEGADO|RECHAZADO|EXTORNADO|ANULADO|DEPOSIT)/i;
 const ESTADO_SUSCRIPCION = /^(ACTIVE|ACTIVO|ACTIVA|INACTIVE|INACTIVO|INACTIVA|PAUSED|PAUSADO|PAUSADA|CANCELED|CANCELLED|CANCELADO|CANCELADA|SUSPENDIDO|SUSPENDIDA|DESAFILIADO|AFILIADO|EXPIRED|VENCIDO)$/i;
 function esReporteSuscripciones(pagos) {
@@ -330,20 +359,31 @@ async function cargarArchivo(file) {
       return true;
     }
     if (rec.tipo === 'SUSCRIPCIONES') {
-      recorrer((r) => { if (r.some((x) => limpiar(x))) info.filas++; });
+      const ks = Object.keys(rec.ix);
+      const kDoc = ks.find((k) => /^(dni|ruc|documento|identification|identificacion|nro\.? ?documento|numero de documento|dni\/ruc|dni_ruc)$/.test(k));
+      const kEst = ks.find((k) => /^(estado|status|estado de (la )?(afiliacion|suscripcion))$/.test(k));
+      const kId = ks.find((k) => /^(id|id[ _]?(de )?(la )?(suscripcion|afiliacion)|subscription[ _]?id|codigo de afiliacion)$/.test(k));
+      const kPlat = ks.find((k) => /^(plataforma|platform|pasarela|aplicativo)$/.test(k));
+      recorrer((r) => {
+        if (!r.some((x) => limpiar(x))) return;
+        info.filas++;
+        if (kDoc && kEst) anotarAfiliacion(r[rec.ix[kDoc]], { plataforma: (kPlat && plataformaDeTexto(r[rec.ix[kPlat]])) || plataformaDeTexto(file.name) || 'Desconocida',
+          sub: kId ? r[rec.ix[kId]] : '', estado: r[rec.ix[kEst]], f: fechaEstado(rec.ix, r), archivo: file.name, orden: file.orden || 0 });
+      });
       S.suscripciones += info.filas;
       info.mensaje = 'Reporte de suscripciones o afiliaciones: no son cobros, no se usa para montos.';
       return true;
     }
-    const tmp = [];
+    const tmp = [], filasTmp = [];
     recorrer((r) => {
       const p = procesarFila(rec.tipo, rec.ix, r, file.name);
       if (!p || !p.id || /:$/.test(p.id)) return;
       p.orden = file.orden || 0;
-      tmp.push(p);
+      tmp.push(p); filasTmp.push(r);
     });
     if (esReporteSuscripciones(tmp)) {
       info.tipo = 'SUSCRIPCIONES'; info.filas = tmp.length; S.suscripciones += tmp.length;
+      tmp.forEach((p, i) => anotarAfiliacion(p.doc, { plataforma: p.plataforma, sub: p.id, estado: p.estado, f: fechaEstado(rec.ix, filasTmp[i]), archivo: file.name, orden: p.orden }));
       info.mensaje = `Tiene columnas de ${rec.tipo === 'MC' ? 'MC' : rec.tipo === 'AFRUS' ? 'AFRUS' : 'Niubiz'}, pero sus estados son de suscripción (activa, cancelada…), no de cobro: no se usa para montos.`;
       return true;
     }
@@ -386,7 +426,7 @@ async function cargarArchivo(file) {
 /* Vacía lo leído de las fuentes para volver a leerlas desde cero (p. ej. si un archivo se reemplazó con el mismo nombre). */
 function reiniciarDatos() {
   S.archivos = []; S.pagos = new Map(); S.duplicados = 0; S.base = new Map(); S.basePorCorreo = new Map();
-  S.emitidos = new Map(); S.previos = new Map(); S.maxEmitido = 0; S.sinDoc = []; S.cambiosEstado = []; S.suscripciones = 0;
+  S.emitidos = new Map(); S.previos = new Map(); S.maxEmitido = 0; S.sinDoc = []; S.cambiosEstado = []; S.suscripciones = 0; S.afiliaciones = new Map();
   S.version++;
 }
 
@@ -607,12 +647,14 @@ function pintarArchivos() {
   $('#btn-revisar').disabled = !hayPagos;
 }
 
+// Al menos un cobro exitoso (válido y no excluido) en diciembre del ejercicio, sin importar cuántos meses aportó.
+function aportoEnDiciembre(d) { return d.pagos.some((p) => p.f && p.f.m === 12 && p.f.y === d.ejercicio); }
 function palabrasNombre(d) { return limpiar(d.nombre || '').split(/\s+/).filter(Boolean).length; }
 function filtrados() {
   const f = $('#filtro').value, q = sinTildes($('#buscar').value);
   const num = (id) => { const v = parseFloat(String($('#' + id).value).replace(',', '.')); return Number.isFinite(v) ? v : null; };
   const min = num('monto-min'), max = num('monto-max');
-  const lista = S.donantes.filter((d) => (f === 'TODOS' || (f === 'SEL' ? d.sel : f === 'SINCORREO' ? d.estado === 'LISTO' && !!d.obsEnvio : f === 'M12' ? d.estado === 'LISTO' && nMeses(d) === 12 : f === 'MFALTAN' ? d.estado === 'LISTO' && nMeses(d) < 12 : f === 'NCORTO' ? d.tipo === 'personas' && palabrasNombre(d) <= 2 : d.estado === f)) &&
+  const lista = S.donantes.filter((d) => (f === 'TODOS' || (f === 'SEL' ? d.sel : f === 'SINCORREO' ? d.estado === 'LISTO' && !!d.obsEnvio : f === 'M12' ? d.estado === 'LISTO' && nMeses(d) === 12 : f === 'MFALTAN' ? d.estado === 'LISTO' && nMeses(d) < 12 : f === 'NCORTO' ? d.tipo === 'personas' && palabrasNombre(d) <= 2 : f === 'DIC' ? aportoEnDiciembre(d) : f === 'DESAF' ? (desafiliacion(d) || {}).estado === 'CONFIRMADA' : d.estado === f)) &&
     (min === null || d.total >= min) && (max === null || d.total <= max) &&
     (!q || sinTildes(d.nombre + ' ' + d.doc + ' ' + d.correo).includes(q)));
   const o = ($('#orden') || {}).value || 'NOMBRE';
@@ -685,7 +727,7 @@ function pintarRevision() {
       <td>${esc(d.doc)}</td><td>${correoCampo}</td>
       <td class="num">${d.pagos.length}<br>${badgeMeses(d)}</td><td class="num">${soles(d.total)}</td>
       <td class="small" style="white-space:nowrap">${d.lineas.map((l) => `${l.cantidad} × ${soles(l.valor)}`).join('<br>')}<br><span class="muted">${esc(d.plataformas)}</span></td>
-      <td class="small">${d.tipo === 'empresas' ? `<input data-i="${i}" class="ed-dir" value="${esc(d.direccion)}" placeholder="Dirección de la empresa"><br>` : ''}${d.emitido ? `Ya tiene el certificado ${esc(d.emitido)} de ${d.ejercicio}<br>` : ''}${d.obs.map(esc).join('<br>')}${d.obsEnvio ? `<br><span class="aviso-envio">✉ ${esc(d.obsEnvio)}</span>` : ''}${d.nota ? `<br><span class="muted">${esc(d.nota)}</span>` : ''}</td>
+      <td class="small">${d.tipo === 'empresas' ? `<input data-i="${i}" class="ed-dir" value="${esc(d.direccion)}" placeholder="Dirección de la empresa"><br>` : ''}${d.emitido ? `Ya tiene el certificado ${esc(d.emitido)} de ${d.ejercicio}<br>` : ''}${d.obs.map(esc).join('<br>')}${d.obsEnvio ? `<br><span class="aviso-envio">✉ ${esc(d.obsEnvio)}</span>` : ''}${d.nota ? `<br><span class="muted">${esc(d.nota)}</span>` : ''}${notaDesafiliacion(d)}</td>
       <td><button class="sec ver" data-i="${i}" style="padding:5px 12px;white-space:nowrap">Ver PDF</button></td></tr>`;
   }).join('') || '<tr><td colspan="10" class="muted">No hay registros con este filtro.</td></tr>';
   $('#paginas').innerHTML = pags > 1 ? Array.from({ length: pags }, (_, k) => `<button class="pag ${k === S.pagina ? 'act' : ''}" data-p="${k}">${k + 1}</button>`).join('') : '';

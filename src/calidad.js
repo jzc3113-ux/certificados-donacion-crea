@@ -104,6 +104,9 @@ function nombresContradictorios(lista) {
   }
   return null;
 }
+// Nombre de una o dos palabras en una persona (no empresa): puede faltar un apellido. Incluye nombres ya corregidos.
+const PARECE_EMPRESA = /\b(s\.?\s?a\.?\s?c?|e\.?\s?i\.?\s?r\.?\s?l|s\.?\s?r\.?\s?l|sociedad|empresa|inversiones|corporacion|asociacion|fundacion|consorcio|grupo)\b\.?/;
+const nombreIncompleto = (d) => d.tipo !== 'empresas' && !!d.nombre && palabrasNombre(d) <= 2 && !PARECE_EMPRESA.test(sinTildes(d.nombre));
 const docValido = (d) => (d.length === 11 ? /^(10|15|17|20)\d{9}$/.test(d) : /^\d{8}$/.test(d));
 function problemasCalidad() {
   const D = S.donantes;
@@ -117,6 +120,7 @@ function problemasCalidad() {
     sincorreo: { t: 'Sin correo válido', def: 'Personas sin un correo válido elegido. Se les puede emitir, pero no enviar.', l: D.filter((d) => !correoValido(d.correo)).map((d) => item(d, d.correos.length > 1 ? `${d.correos.length} correos posibles: ${d.correos.join(', ')}` : d.correos.length ? `Correo inválido: ${d.correos[0]}` : 'Ningún correo en las fuentes')) },
     dni: { t: 'DNI o RUC inválido', def: 'Documentos que no tienen 8 dígitos (DNI) ni forma de RUC (11 dígitos que empiezan en 10, 15, 17 o 20).', l: D.filter((d) => !docValido(d.doc)).map((d) => item(d, `${d.doc.length} dígitos`)) },
     correos: { t: 'Correo con varios documentos', def: 'Un mismo correo aparece con documentos distintos. Puede ser una familia o un error de digitación. No se une a nadie solo.', l: [...porCorreo].filter(([, s]) => s.size > 1).map(([c, s]) => ({ doc: [...s][0], nombre: c, detalle: `Documentos: ${[...s].join(', ')}`, docs: [...s] })) },
+    nombrecorto: { t: 'Nombres posiblemente incompletos', def: 'Personas (no empresas) cuyo nombre tiene una o dos palabras: puede faltar un apellido. Incluye los ya corregidos a mano. Exporta la lista, complétala en Excel e impórtala.', l: D.filter(nombreIncompleto).map((d) => { const c = (S.correcciones.get(d.doc) || {}).nombre; return item(d, `${palabrasNombre(d)} palabra(s) · origen: ${d.fuenteNombre || 'sin dato'}${c && c.valor ? ` (corregido por ${c.responsable || '—'} el ${fechaCorta(c.fecha)})` : ''}`); }) },
     nombres: { t: 'Nombres contradictorios', def: 'Las fuentes traen nombres que no comparten ninguna palabra (base, cartera y plataformas). Se corrige eligiendo el nombre verificado.', l: D.filter((d) => !(S.correcciones.get(d.doc) || {}).nombre).map((d) => [d, nombresContradictorios(d.nombresFuentes || [])]).filter(([, c]) => c).map(([d, c]) => item(d, `«${c[0]}» vs «${c[1]}»`)) },
     sinident: { t: 'Pagos sin identificación', def: 'Pagos exitosos del ejercicio sin DNI. No entran en ningún certificado hasta asignarlos a una persona.', l: S.sinDoc.map((p) => ({ doc: '', nombre: p.nombre || '(sin nombre)', detalle: `${p.plataforma} · ${soles(p.monto)} · ${p.f ? ftexto(p.f) : 'sin fecha'}${p.correo ? ' · ' + p.correo : ''}`, pago: p })) },
     duplicados: { t: 'Posibles pagos repetidos', def: 'Mismo DNI, mismo monto y fechas a un día o menos en dos plataformas (por ejemplo AFRUS y Niubiz). Nunca se quita solo: confírmalo.', l: D.flatMap((d) => (d.posiblesDup || []).map((x) => item(d, `${soles(x.a.monto)} · ${x.a.plataforma} ${ftexto(x.a.f)} y ${x.b.plataforma} ${ftexto(x.b.f)}`, { par: x }))) },
@@ -141,7 +145,7 @@ function pintarCalidad() {
     return b.join(' ');
   };
   const POR = 100;
-  const exportable = ['sinnombre', 'sincorreo', 'nombres', 'dni'].includes(Q.tile);
+  const exportable = ['sinnombre', 'sincorreo', 'nombrecorto', 'nombres', 'dni'].includes(Q.tile);
   $('#mod-calidad').innerHTML = `<h2 class="h-mod">Calidad de datos</h2>
   <p class="sub">Ejercicio <b>${anioEj()}</b>. Cada tarjeta es un tipo de problema; púlsala para ver la lista y resolverla. Las correcciones quedan en <b>02_BASE_DONANTES/Correcciones_Manuales.xlsx</b> con responsable, fecha y fuente.${S.correccionesError ? ` <span class="etq mal">No se pudieron leer las correcciones: ${esc(S.correccionesError)}</span>` : ''}</p>
   <div class="tiles">${Object.entries(T).map(([k, x]) => `<button class="tile ${k === Q.tile ? 'act' : ''} ${x.l.length ? (['corregidos', 'cambios'].includes(k) ? 'info' : 'pend') : 'ok'}" data-tile="${k}" aria-pressed="${k === Q.tile}"><span class="n">${fmt(x.l.length)}</span><span class="t">${x.t}</span></button>`).join('')}</div>
