@@ -1020,6 +1020,8 @@ function consolidar() {
       celular: cv('celular'), observacion: cv('observaciones'), corregido: Object.keys(corr).some((k) => corr[k].valor),
       nombresFuentes: [...new Set([...(base ? base.nombres : []), nomCartera, ...nombresPlat].filter(Boolean))],
       correo: '', direccion: prev ? prev.direccion || '' : '',
+      // Autorización manual de Carné de Extranjería (9 dígitos): SI/NO en Correcciones_Manuales; sin corrección, vale la de esta sesión.
+      ceAut: cv('autorizar_ce') === 'SI' ? true : cv('autorizar_ce') === 'NO' ? false : !!(prev && prev.ceAut),
       editadoNombre: prev ? prev.editadoNombre : false, editadoCorreo: prev ? prev.editadoCorreo : false,
       sel: prev ? prev.sel : false,
       ejercicio,
@@ -1065,10 +1067,17 @@ function posiblesDuplicados(pagos) {
   return out;
 }
 
+// Botón para emitir con un Carné de Extranjería (9 dígitos): el documento no se cambia, solo se autoriza.
+function botonCE(d, i) {
+  if (d.tipo !== 'personas' || d.emitido || !/^\d{9}$/.test(d.doc)) return '';
+  return d.ceAut
+    ? `<br><span class="muted">CE autorizado</span> <button type="button" class="sec aut-ce" data-i="${i}" data-quitar="1">Quitar</button>`
+    : `<br><button type="button" class="sec aut-ce" data-i="${i}">Autorizar CE</button>`;
+}
 function validar(d) {
   const obs = [];
   for (const { a, b } of d.posiblesDup || []) obs.push(`Posible pago repetido: ${soles(a.monto)} en ${a.plataforma} y en ${b.plataforma} (${String(a.f.d).padStart(2, '0')}/${String(a.f.m).padStart(2, '0')}). Confírmalo en la ficha`);
-  if (d.tipo === 'personas' && !/^\d{8}$/.test(d.doc)) obs.push(`Documento de ${d.doc.length} dígitos: no parece DNI`);
+  if (d.tipo === 'personas' && !/^\d{8}$/.test(d.doc) && !(d.ceAut && /^\d{9}$/.test(d.doc))) obs.push(`Documento de ${d.doc.length} dígitos: no parece DNI${/^\d{9}$/.test(d.doc) ? ' (si es Carné de Extranjería, usa «Autorizar CE»)' : ''}`);
   if (d.tipo === 'empresas' && !d.direccion) obs.push('Empresa: falta la dirección');
   if (!d.nombre) obs.push('Sin nombre');
   if (d.variosNombresBase && !d.editadoNombre) obs.push('La base tiene más de un nombre para este documento');
@@ -1241,7 +1250,7 @@ function pintarRevision() {
       <td>${esc(d.doc)}</td><td>${correoCampo}</td>
       <td class="num">${d.pagos.length}<br>${badgeMeses(d)}</td><td class="num">${soles(d.total)}</td>
       <td class="small" style="white-space:nowrap">${d.lineas.map((l) => `${l.cantidad} × ${soles(l.valor)}`).join('<br>')}<br><span class="muted">${esc(d.plataformas)}</span></td>
-      <td class="small">${d.tipo === 'empresas' ? `<input data-i="${i}" class="ed-dir" value="${esc(d.direccion)}" placeholder="Dirección de la empresa"><br>` : ''}${d.emitido ? `Ya tiene el certificado ${esc(d.emitido)} de ${d.ejercicio}<br>` : ''}${d.obs.map(esc).join('<br>')}${d.obsEnvio ? `<br><span class="aviso-envio">✉ ${esc(d.obsEnvio)}</span>` : ''}${d.nota ? `<br><span class="muted">${esc(d.nota)}</span>` : ''}${notaDesafiliacion(d)}</td>
+      <td class="small">${d.tipo === 'empresas' ? `<input data-i="${i}" class="ed-dir" value="${esc(d.direccion)}" placeholder="Dirección de la empresa"><br>` : ''}${d.emitido ? `Ya tiene el certificado ${esc(d.emitido)} de ${d.ejercicio}<br>` : ''}${d.obs.map(esc).join('<br>')}${botonCE(d, +i)}${d.obsEnvio ? `<br><span class="aviso-envio">✉ ${esc(d.obsEnvio)}</span>` : ''}${d.nota ? `<br><span class="muted">${esc(d.nota)}</span>` : ''}${notaDesafiliacion(d)}</td>
       <td><button class="sec ver" data-i="${i}" style="padding:5px 12px;white-space:nowrap">Ver PDF</button></td></tr>`;
   }).join('') || '<tr><td colspan="10" class="muted">No hay registros con este filtro.</td></tr>';
   $('#paginas').innerHTML = pags > 1 ? Array.from({ length: pags }, (_, k) => `<button class="pag ${k === S.pagina ? 'act' : ''}" data-p="${k}">${k + 1}</button>`).join('') : '';
@@ -1499,7 +1508,14 @@ async function iniciar() {
     if (e.target.classList.contains('ed-dir')) d.direccion = limpiar(e.target.value);
     validar(d); pintarRevision();
   });
-  $('#tabla-donantes').addEventListener('click', (e) => { if (e.target.classList.contains('ver')) verMuestra(+e.target.dataset.i); });
+  $('#tabla-donantes').addEventListener('click', (e) => {
+    if (e.target.classList.contains('ver')) verMuestra(+e.target.dataset.i);
+    if (e.target.classList.contains('aut-ce')) {
+      const d = S.donantes[+e.target.dataset.i]; if (!d) return;
+      d.ceAut = !e.target.dataset.quitar; validar(d); pintarRevision();
+      if (typeof guardarCorreccion === 'function' && enSesion()) guardarCorreccion(d.doc, { autorizar_ce: d.ceAut ? 'SI' : 'NO' }, 'Autorización de CE en Emitir certificados', '', { silencioso: true });
+    }
+  });
   $('#barra-sel').addEventListener('click', (e) => {
     const id = e.target.id;
     if (id === 'sel-filtrados') filtrados().forEach((d) => { if (d.estado === 'LISTO') d.sel = true; });
@@ -3497,7 +3513,8 @@ function nombresContradictorios(lista) {
 // Nombre de una o dos palabras en una persona (no empresa): puede faltar un apellido. Incluye nombres ya corregidos.
 const PARECE_EMPRESA = /\b(s\.?\s?a\.?\s?c?|e\.?\s?i\.?\s?r\.?\s?l|s\.?\s?r\.?\s?l|sociedad|empresa|inversiones|corporacion|asociacion|fundacion|consorcio|grupo)\b\.?/;
 const nombreIncompleto = (d) => d.tipo !== 'empresas' && !!d.nombre && palabrasNombre(d) <= 2 && !PARECE_EMPRESA.test(sinTildes(d.nombre));
-const docValido = (d) => (d.length === 11 ? /^(10|15|17|20)\d{9}$/.test(d) : /^\d{8}$/.test(d));
+const ceAutorizado = (d) => { const c = S.correcciones && S.correcciones.get(d); return !!(c && c.autorizar_ce && c.autorizar_ce.valor === 'SI'); };
+const docValido = (d) => (d.length === 11 ? /^(10|15|17|20)\d{9}$/.test(d) : /^\d{8}$/.test(d) || (/^\d{9}$/.test(d) && ceAutorizado(d)));
 function problemasCalidad() {
   const D = S.donantes;
   const porCorreo = new Map();
