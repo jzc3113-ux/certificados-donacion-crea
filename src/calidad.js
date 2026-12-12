@@ -107,7 +107,8 @@ function nombresContradictorios(lista) {
 // Nombre de una o dos palabras en una persona (no empresa): puede faltar un apellido. Incluye nombres ya corregidos.
 const PARECE_EMPRESA = /\b(s\.?\s?a\.?\s?c?|e\.?\s?i\.?\s?r\.?\s?l|s\.?\s?r\.?\s?l|sociedad|empresa|inversiones|corporacion|asociacion|fundacion|consorcio|grupo)\b\.?/;
 const nombreIncompleto = (d) => d.tipo !== 'empresas' && !!d.nombre && palabrasNombre(d) <= 2 && !PARECE_EMPRESA.test(sinTildes(d.nombre));
-const docValido = (d) => (d.length === 11 ? /^(10|15|17|20)\d{9}$/.test(d) : /^\d{8}$/.test(d));
+const ceAutorizado = (d) => { const c = S.correcciones && S.correcciones.get(d); return !!(c && c.autorizar_ce && c.autorizar_ce.valor === 'SI'); };
+const docValido = (d) => (d.length === 11 ? /^(10|15|17|20)\d{9}$/.test(d) : /^\d{8}$/.test(d) || (/^\d{9}$/.test(d) && ceAutorizado(d)));
 function problemasCalidad() {
   const D = S.donantes;
   const porCorreo = new Map();
