@@ -47,6 +47,7 @@ const S = {
   cambiosEstado: [],     // misma transacción con estados distintos en reportes distintos
   suscripciones: 0,      // filas de reportes de suscripciones (no son pagos)
   afiliaciones: new Map(), // doc -> Map(plataforma|id de suscripción -> último estado {estado, f, archivo, orden}) (no son pagos)
+  docCorregido: new Map(), // documento mal escrito en los reportes -> documento correcto (CORREGIR_DOC en Correcciones_Manuales)
   excluidos: new Map(),  // id de pago -> corrección que lo excluye (p. ej. pago repetido entre plataformas)
   noDuplicado: new Set(),// pares "idA|idB" confirmados como pagos distintos
   asignados: new Map(),  // id de pago sin DNI -> DNI asignado a mano (verificado)
@@ -490,7 +491,7 @@ function consolidar() {
     if (!p.f || fkey(p.f) < kd || fkey(p.f) > kh) { fueraPeriodo++; continue; }
     if (S.excluidos.has(p.id)) continue; // excluido a mano (con responsable y fuente en Correcciones_Manuales)
     if (!(p.monto > 0)) continue;
-    let doc = p.doc || S.asignados.get(p.id) || '';
+    let doc = (p.doc && (S.docCorregido.get(p.doc) || p.doc)) || S.asignados.get(p.id) || '';
     if (!doc && p.correo && S.basePorCorreo.has(p.correo) && S.basePorCorreo.get(p.correo).size === 1) doc = [...S.basePorCorreo.get(p.correo)][0];
     if (!doc) { S.sinDoc.push(p); continue; }
     if (!porDoc.has(doc)) porDoc.set(doc, []);
@@ -522,6 +523,7 @@ function consolidar() {
       ceAut: cv('autorizar_ce') === 'SI' ? true : cv('autorizar_ce') === 'NO' ? false : !!(prev && prev.ceAut),
       editadoNombre: prev ? prev.editadoNombre : false, editadoCorreo: prev ? prev.editadoCorreo : false,
       sel: prev ? prev.sel : false,
+      docDe: [...S.docCorregido].filter(([, r]) => r === doc).map(([w]) => w), // documentos mal escritos que se unieron a este
       ejercicio,
       emitido: S.emitidos.get(claveEm(doc, ejercicio)) || '',
       previos: (S.previos.get(doc) || []).filter((x) => !x.anio || x.anio === ejercicio).map((x) => x.num),
@@ -566,6 +568,32 @@ function posiblesDuplicados(pagos) {
 }
 
 // Botón para emitir con un Carné de Extranjería (9 dígitos): el documento no se cambia, solo se autoriza.
+// Botón para corregir un documento mal escrito en los reportes (p. ej. 77777): la corrección se guarda y se aplica en cada carga.
+function botonDoc(d, i) {
+  if (d.emitido) return '';
+  const raro = d.tipo === 'personas' && !/^\d{8}$/.test(d.doc) && !(d.ceAut && /^\d{9}$/.test(d.doc));
+  if (!raro && !(d.docDe || []).length) return '';
+  return (d.docDe || []).length
+    ? `<br><button type="button" class="sec corr-doc" data-i="${i}" data-deshacer="1">Deshacer corrección de documento</button>`
+    : `<br><button type="button" class="sec corr-doc" data-i="${i}">Corregir documento</button>`;
+}
+async function corregirDocumento(d, deshacer) {
+  const origen = deshacer ? d.docDe[0] : d.doc;
+  if (deshacer) {
+    if (!confirm(`Se quitará la corrección: los pagos volverán a figurar con el documento ${origen}. ¿Continuar?`)) return;
+    return guardarCorreccion(origen, { documento: '' }, 'Corrección de documento deshecha en Emitir certificados', '', { tipo: 'CORREGIR_DOC', mensaje: 'Corrección de documento deshecha.' });
+  }
+  const nuevo = normDoc(prompt(`Documento correcto para «${d.nombre || d.doc}» (hoy figura como ${d.doc}).\nEscribe el DNI (8 dígitos), el CE (9) o el RUC (11):`) || '');
+  if (!nuevo) return;
+  if (nuevo === d.doc) { aviso('Es el mismo documento.', 'warn'); return; }
+  if (![8, 9, 11].includes(nuevo.length)) { aviso('Ese documento no es válido: debe tener 8 (DNI), 9 (CE) u 11 (RUC) dígitos.', 'warn'); return; }
+  const otro = S.donantes.find((x) => x.doc === nuevo);
+  const ya = S.emitidos.get(claveEm(nuevo, d.ejercicio));
+  if (ya && !confirm(`El documento ${nuevo} ya tiene el certificado ${ya} de ${d.ejercicio}. Si continúas, este pago se sumará a esa persona y no se emitirá otro certificado. ¿Continuar?`)) return;
+  if (otro && !ya && !confirm(`El documento ${nuevo} ya figura como «${otro.nombre || 'sin nombre'}». Los pagos de ambos se juntarán en un solo certificado. ¿Continuar?`)) return;
+  const fuente = prompt('¿Con qué se verificó el documento? (por ejemplo: ficha, consulta RENIEC, correo del donante)', 'Verificado por el responsable') || '';
+  return guardarCorreccion(d.doc, { documento: nuevo }, fuente || 'Corrección en Emitir certificados', '', { tipo: 'CORREGIR_DOC', mensaje: `Documento corregido: ${d.doc} → ${nuevo}.` });
+}
 function botonCE(d, i) {
   if (d.tipo !== 'personas' || d.emitido || !/^\d{9}$/.test(d.doc)) return '';
   return d.ceAut
@@ -595,7 +623,7 @@ function validar(d) {
   // Lo que falta para ENVIAR por correo no impide EMITIR: el certificado se puede crear y descargar.
   d.obsEnvio = !d.correo ? (d.correos.length > 1 ? `Hay ${d.correos.length} correos: elige uno para enviarlo` : 'Sin correo: se emite, pero no se envía')
     : !correoValido(d.correo) ? 'Correo inválido: corrígelo para enviarlo' : '';
-  d.nota = d.previos.length ? `Tenía certificado(s) anterior(es): ${d.previos.join(', ')}. Este certificado anual lo(s) reemplaza.` : '';
+  d.nota = ((d.docDe || []).length ? `Documento corregido: en los reportes figura como ${d.docDe.join(', ')}. ` : '') + (d.previos.length ? `Tenía certificado(s) anterior(es): ${d.previos.join(', ')}. Este certificado anual lo(s) reemplaza.` : '');
   d.estado = d.emitido ? 'EMITIDO' : obs.length ? 'REVISAR' : 'LISTO';
   if (d.estado !== 'LISTO') d.sel = false;
 }
@@ -748,7 +776,7 @@ function pintarRevision() {
       <td>${esc(d.doc)}</td><td>${correoCampo}</td>
       <td class="num">${d.pagos.length}<br>${badgeMeses(d)}</td><td class="num">${soles(d.total)}</td>
       <td class="small" style="white-space:nowrap">${d.lineas.map((l) => `${l.cantidad} × ${soles(l.valor)}`).join('<br>')}<br><span class="muted">${esc(d.plataformas)}</span></td>
-      <td class="small">${d.tipo === 'empresas' ? `<input data-i="${i}" class="ed-dir" value="${esc(d.direccion)}" placeholder="Dirección de la empresa"><br>` : ''}${d.emitido ? `Ya tiene el certificado ${esc(d.emitido)} de ${d.ejercicio}<br>` : ''}${d.obs.map(esc).join('<br>')}${botonCE(d, +i)}${d.obsEnvio ? `<br><span class="aviso-envio">✉ ${esc(d.obsEnvio)}</span>` : ''}${d.nota ? `<br><span class="muted">${esc(d.nota)}</span>` : ''}${notaDesafiliacion(d)}</td>
+      <td class="small">${d.tipo === 'empresas' ? `<input data-i="${i}" class="ed-dir" value="${esc(d.direccion)}" placeholder="Dirección de la empresa"><br>` : ''}${d.emitido ? `Ya tiene el certificado ${esc(d.emitido)} de ${d.ejercicio}<br>` : ''}${d.obs.map(esc).join('<br>')}${botonCE(d, +i)}${botonDoc(d, +i)}${d.obsEnvio ? `<br><span class="aviso-envio">✉ ${esc(d.obsEnvio)}</span>` : ''}${d.nota ? `<br><span class="muted">${esc(d.nota)}</span>` : ''}${notaDesafiliacion(d)}</td>
       <td><button class="sec ver" data-i="${i}" style="padding:5px 12px;white-space:nowrap">Ver PDF</button></td></tr>`;
   }).join('') || '<tr><td colspan="10" class="muted">No hay registros con este filtro.</td></tr>';
   $('#paginas').innerHTML = pags > 1 ? Array.from({ length: pags }, (_, k) => `<button class="pag ${k === S.pagina ? 'act' : ''}" data-p="${k}">${k + 1}</button>`).join('') : '';
@@ -1008,6 +1036,7 @@ async function iniciar() {
   });
   $('#tabla-donantes').addEventListener('click', (e) => {
     if (e.target.classList.contains('ver')) verMuestra(+e.target.dataset.i);
+    if (e.target.classList.contains('corr-doc')) { const d = S.donantes[+e.target.dataset.i]; if (d) corregirDocumento(d, !!e.target.dataset.deshacer); }
     if (e.target.classList.contains('aut-ce')) {
       const d = S.donantes[+e.target.dataset.i]; if (!d) return;
       d.ceAut = !e.target.dataset.quitar; validar(d); pintarRevision();
