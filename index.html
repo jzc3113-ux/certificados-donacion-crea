@@ -2860,8 +2860,38 @@ const AFIL_BAJA = /^(CANCELED|CANCELLED|CANCELADO|CANCELADA|DESAFILIADO|DESAFILI
 const AFIL_ACTIVA = /^(ACTIVE|ACTIVO|ACTIVA|AFILIADO|AFILIADA)$/;
 const fTxtAfil = (f) => (f ? `${String(f.d).padStart(2, '0')}/${String(f.m).padStart(2, '0')}/${f.y}` : 'sin fecha');
 const evAfil = (e) => `${e.plataforma}, ${fTxtAfil(e.f)}, ${e.cartera ? e.archivo : `reporte ${e.archivo}${e.sub ? ` (suscripción ${e.sub})` : ''}`}`;
+/* MC Procesos no informa la baja: quien se desafilia deja de aparecer en el reporte del mes siguiente.
+   Regla (inferencia, nunca confirmada): con cobros de MC (de cualquier resultado) en al menos MC_MIN_MESES de los
+   MC_VENTANA meses cerrados anteriores al último mes cerrado, y ninguno en el último mes cerrado.
+   «Mes cerrado» se mide contra la última fecha que traen los reportes de MC, no contra el día de hoy. */
+const MC_VENTANA = 6, MC_MIN_MESES = 3;
+let mcCache = { n: -1, ult: null, porDoc: null };
+function mcMeses() {
+  const n = S.pagos ? S.pagos.size : 0;
+  if (mcCache.n === n) return mcCache;
+  const porDoc = new Map(); let max = 0;
+  if (S.pagos) for (const p of S.pagos.values()) {
+    if (p.plataforma !== 'MC Procesos' || !p.doc || !p.f) continue;
+    const k = p.f.y * 12 + (p.f.m - 1);
+    if (k > max) max = k;
+    const e = porDoc.get(p.doc) || { meses: new Set(), ult: null };
+    e.meses.add(k); if (!e.ult || fkey(p.f) > fkey(e.ult)) e.ult = p.f; porDoc.set(p.doc, e);
+  }
+  mcCache = { n, ult: max ? max - 1 : null, porDoc }; // último mes cerrado = el anterior al último mes con datos
+  return mcCache;
+}
+function bajaInferidaMC(doc) {
+  const { ult, porDoc } = mcMeses(); const e = porDoc && porDoc.get(doc);
+  if (!e || ult == null || e.meses.has(ult) || [...e.meses].some((k) => k > ult)) return null;
+  let n = 0; for (let k = ult - MC_VENTANA; k < ult; k++) if (e.meses.has(k)) n++;
+  if (n < MC_MIN_MESES) return null;
+  const mm = (k) => `${String((k % 12) + 1).padStart(2, '0')}/${Math.floor(k / 12)}`;
+  return { plataforma: 'MC Procesos', sub: '', estado: 'DESAFILIADO', f: e.ult, inferida: true, sinId: true,
+    archivo: `MC: último cobro ${fTxtAfil(e.ult)}, sin cobros en ${mm(ult)}` };
+}
 function desafiliacion(d) {
   const recs = [...((S.afiliaciones && S.afiliaciones.get(d.doc)) || new Map()).values()];
+  if (!recs.some((r) => r.plataforma === 'MC Procesos' && AFIL_BAJA.test(r.estado))) { const b = bajaInferidaMC(d.doc); if (b) recs.push(b); }
   for (const c of Pn.segmentos || []) { const r = c.regs.get(d.doc); if (r && r.bajas) recs.push(...r.bajas); }
   if (!recs.length) return null;
   const porPlat = new Map();
