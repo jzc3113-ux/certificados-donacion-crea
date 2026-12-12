@@ -487,6 +487,7 @@ function pendientesDe(lote) {
   const pend = [], inciertos = [], enviados = [], sinCorreo = [];
   for (const f of lote.filas) {
     const r = reg.get(f.numero_certificado);
+    if (!(r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO'))) completarCorreo(f);
     if (r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO')) enviados.push(f);
     else if (lote.confirmados && lote.confirmados.has(archivoConfirmacion(f.numero_certificado))) enviados.push(f);
     else if (r && r.estado === 'ENVIANDO') inciertos.push(f);
@@ -776,6 +777,7 @@ function pintarReenvio() {
   const est = { ENVIADO: 'Enviado', REENVIADO: 'Reenviado', ERROR: 'No se pudo enviar', ENVIANDO: 'En duda', PRUEBA_ENVIADA: 'Sin enviar' };
   caja.innerHTML = `<table style="margin-top:10px"><thead><tr><th>Nombre</th><th>DNI</th><th>N.º</th><th>Estado</th><th>Correo</th><th></th></tr></thead><tbody>${res.slice(0, 20).map(({ l, f }, k) => {
     const r = reg.get(f.numero_certificado);
+    completarCorreo(f);
     return `<tr><td>${esc(f.nombre)}</td><td>${esc(f.documento)}</td><td>${esc(f.numero_certificado.slice(SERIE.length))}</td><td>${esc(r ? est[r.estado] || r.estado : 'Sin enviar')}</td>
       <td><input class="correo-reenvio" data-k="${k}" value="${esc(f.correo)}"></td><td><button class="sec btn-reenviar" data-k="${k}" data-l="${esc(l.nombre)}" data-n="${esc(f.numero_certificado)}">Reenviar</button></td></tr>`;
   }).join('')}</tbody></table>`;
