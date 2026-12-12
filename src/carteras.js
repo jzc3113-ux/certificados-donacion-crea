@@ -252,6 +252,8 @@ function desafiliacion(d) {
     const bajas = l.filter((r) => AFIL_BAJA.test(r.estado));
     const ult = bajas.filter((r) => r.f).sort((a, b) => fkey(b.f) - fkey(a.f))[0];
     for (const r of l.filter((x) => !AFIL_BAJA.test(x.estado))) {
+      // FAILED (último cobro rechazado) no es una baja ni una suscripción vigente: no anula una baja ya registrada.
+      if (/^FAILED$/.test(r.estado) && bajas.length) continue;
       // Superada por una baja posterior de la misma plataforma que no distingue suscripción (cartera o fila sin id).
       if (r.f && bajas.some((b) => b.f && fkey(b.f) > fkey(r.f) && (b.cartera || b.sinId || r.sinId))) continue;
       if (AFIL_ACTIVA.test(r.estado)) {
@@ -271,7 +273,9 @@ function desafiliacion(d) {
   const otras = (porPlat.get('Desconocida') || []).filter((r) => AFIL_BAJA.test(r.estado)).map((r) => `${r.texto || r.estado} (${r.archivo}, sin plataforma)`);
   if (revisar) return { estado: 'REVISAR', texto: `Desafiliación por revisar: ${revisar}${insuf.length ? '; ' + insuf.join('; ') : ''}`, ev };
   if (insuf.length || !ev.length) return { estado: 'INSUFICIENTE', texto: `Desafiliación con información insuficiente: ${[...insuf, ...otras].join('; ')}`, ev };
-  return { estado: 'CONFIRMADA', texto: `Desafiliación confirmada: ${ev.map(evAfil).join(' · ')}`, ev };
+  // Las bajas de AFRUS salen del estado «cancelada» de su reporte de suscripciones: se muestran como inferidas.
+  const inferida = ev.every((e) => e.inferida);
+  return { estado: 'CONFIRMADA', texto: `Desafiliación ${inferida ? 'inferida' : 'confirmada'}: ${ev.map(evAfil).join(' · ')}`, ev };
 }
 function notaDesafiliacion(d) {
   const x = desafiliacion(d);

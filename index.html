@@ -770,6 +770,10 @@ const ESTADO_COBRO = /^(SUCCEEDED|FAILED|REFUNDED|PENDING|DECLINED|ERROR|CHARGEB
 const ESTADO_SUSCRIPCION = /^(ACTIVE|ACTIVO|ACTIVA|INACTIVE|INACTIVO|INACTIVA|PAUSED|PAUSADO|PAUSADA|CANCELED|CANCELLED|CANCELADO|CANCELADA|SUSPENDIDO|SUSPENDIDA|DESAFILIADO|AFILIADO|EXPIRED|VENCIDO)$/i;
 function esReporteSuscripciones(pagos) {
   if (!pagos.length) return false;
+  // Reporte de suscripciones de AFRUS: todas las filas son de tipo «Subscription» y sus estados son de suscripción
+  // (activa, cancelada) o FAILED (último cobro rechazado). Si hubiera algún cobro exitoso o reembolsado, es un reporte de cobros.
+  if (pagos.every((p) => p.suscripcion) && pagos.every((p) => ESTADO_SUSCRIPCION.test(p.estado) || p.estado === 'FAILED') &&
+      pagos.some((p) => ESTADO_SUSCRIPCION.test(p.estado))) return true;
   if (pagos.some((p) => ESTADO_COBRO.test(p.estado))) return false;
   return pagos.filter((p) => ESTADO_SUSCRIPCION.test(p.estado)).length >= pagos.length * 0.8;
 }
@@ -804,6 +808,7 @@ function procesarFila(tipo, ix, r, archivo) {
       id: 'AFRUS:' + g('id'), plataforma: 'AFRUS', ok: estado === 'SUCCEEDED' && (!moneda || moneda.includes('sol')), estado,
       doc: normDoc(g('identification')), f, monto: numero(g('amount')),
       nombre: limpiar(g('first_name') + ' ' + g('last_name')), correo: g('email').toLowerCase(), campana: g('campaign'), archivo,
+      suscripcion: /^subscription$/i.test(g('type')),
     };
   }
   if (tipo === 'MC') {
@@ -885,7 +890,7 @@ async function cargarArchivo(file) {
     });
     if (esReporteSuscripciones(tmp)) {
       info.tipo = 'SUSCRIPCIONES'; info.filas = tmp.length; S.suscripciones += tmp.length;
-      tmp.forEach((p, i) => anotarAfiliacion(p.doc, { plataforma: p.plataforma, sub: p.id, estado: p.estado, f: fechaEstado(rec.ix, filasTmp[i]), archivo: file.name, orden: p.orden }));
+      tmp.forEach((p, i) => anotarAfiliacion(p.doc, { plataforma: p.plataforma, sub: p.id, estado: p.estado, f: fechaEstado(rec.ix, filasTmp[i]), archivo: file.name, orden: p.orden, inferida: p.plataforma === 'AFRUS' }));
       info.mensaje = `Tiene columnas de ${rec.tipo === 'MC' ? 'MC' : rec.tipo === 'AFRUS' ? 'AFRUS' : 'Niubiz'}, pero sus estados son de suscripción (activa, cancelada…), no de cobro: no se usa para montos.`;
       return true;
     }
@@ -2859,6 +2864,8 @@ function desafiliacion(d) {
     const bajas = l.filter((r) => AFIL_BAJA.test(r.estado));
     const ult = bajas.filter((r) => r.f).sort((a, b) => fkey(b.f) - fkey(a.f))[0];
     for (const r of l.filter((x) => !AFIL_BAJA.test(x.estado))) {
+      // FAILED (último cobro rechazado) no es una baja ni una suscripción vigente: no anula una baja ya registrada.
+      if (/^FAILED$/.test(r.estado) && bajas.length) continue;
       // Superada por una baja posterior de la misma plataforma que no distingue suscripción (cartera o fila sin id).
       if (r.f && bajas.some((b) => b.f && fkey(b.f) > fkey(r.f) && (b.cartera || b.sinId || r.sinId))) continue;
       if (AFIL_ACTIVA.test(r.estado)) {
@@ -2878,7 +2885,9 @@ function desafiliacion(d) {
   const otras = (porPlat.get('Desconocida') || []).filter((r) => AFIL_BAJA.test(r.estado)).map((r) => `${r.texto || r.estado} (${r.archivo}, sin plataforma)`);
   if (revisar) return { estado: 'REVISAR', texto: `Desafiliación por revisar: ${revisar}${insuf.length ? '; ' + insuf.join('; ') : ''}`, ev };
   if (insuf.length || !ev.length) return { estado: 'INSUFICIENTE', texto: `Desafiliación con información insuficiente: ${[...insuf, ...otras].join('; ')}`, ev };
-  return { estado: 'CONFIRMADA', texto: `Desafiliación confirmada: ${ev.map(evAfil).join(' · ')}`, ev };
+  // Las bajas de AFRUS salen del estado «cancelada» de su reporte de suscripciones: se muestran como inferidas.
+  const inferida = ev.every((e) => e.inferida);
+  return { estado: 'CONFIRMADA', texto: `Desafiliación ${inferida ? 'inferida' : 'confirmada'}: ${ev.map(evAfil).join(' · ')}`, ev };
 }
 function notaDesafiliacion(d) {
   const x = desafiliacion(d);
