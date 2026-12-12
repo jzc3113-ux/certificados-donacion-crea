@@ -70,6 +70,7 @@ function certificados({ incluirPrueba = false } = {}) {
     if (l.prueba && !incluirPrueba) continue;
     for (const f of l.filas) {
       const r = reg.get(f.numero_certificado);
+      if (!l.prueba && !(r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO'))) completarCorreo(f);
       let envio = 'pendiente';
       if (l.prueba) envio = 'prueba';
       else if (r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO')) envio = 'enviado';

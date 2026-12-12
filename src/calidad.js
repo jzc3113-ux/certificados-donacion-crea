@@ -86,6 +86,17 @@ function valorActual(doc, campo) {
   if (!d) { const c = S.correcciones.get(doc); return c && c[campo] ? c[campo].valor : ''; }
   return { nombre: d.nombre, correo: d.correo, celular: d.celular, observaciones: d.observacion }[campo] || '';
 }
+/* Los lotes guardan el correo que la persona tenía al emitir. Si entonces no tenía y después se corrigió o se eligió uno,
+   se usa el actual (solo en pantalla y al enviar; el manifiesto original no se modifica). */
+function completarCorreo(f) {
+  if (!f || correoValido(f.correo)) return f;
+  const doc = normDoc(f.documento);
+  const c = S.correcciones && S.correcciones.get(doc); const v = c && c.correo && limpiar(c.correo.valor).toLowerCase();
+  const d = !(v && correoValido(v)) && S.donantes.find((x) => x.doc === doc);
+  const actual = v && correoValido(v) ? v : d && correoValido(d.correo) ? d.correo : '';
+  if (actual) { f.correoEmitido = f.correo || ''; f.correo = actual; }
+  return f;
+}
 async function guardarCorreccion(doc, cambios, fuente, observacion = '', op = {}) {
   const filas = Object.entries(cambios).map(([campo, valor]) => ({
     fecha_registro: new Date().toISOString(), documento: doc, tipo: op.tipo || 'DATOS', campo, valor: limpiar(valor),

@@ -2076,6 +2076,7 @@ function pendientesDe(lote) {
   const pend = [], inciertos = [], enviados = [], sinCorreo = [];
   for (const f of lote.filas) {
     const r = reg.get(f.numero_certificado);
+    if (!(r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO'))) completarCorreo(f);
     if (r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO')) enviados.push(f);
     else if (lote.confirmados && lote.confirmados.has(archivoConfirmacion(f.numero_certificado))) enviados.push(f);
     else if (r && r.estado === 'ENVIANDO') inciertos.push(f);
@@ -2365,6 +2366,7 @@ function pintarReenvio() {
   const est = { ENVIADO: 'Enviado', REENVIADO: 'Reenviado', ERROR: 'No se pudo enviar', ENVIANDO: 'En duda', PRUEBA_ENVIADA: 'Sin enviar' };
   caja.innerHTML = `<table style="margin-top:10px"><thead><tr><th>Nombre</th><th>DNI</th><th>N.º</th><th>Estado</th><th>Correo</th><th></th></tr></thead><tbody>${res.slice(0, 20).map(({ l, f }, k) => {
     const r = reg.get(f.numero_certificado);
+    completarCorreo(f);
     return `<tr><td>${esc(f.nombre)}</td><td>${esc(f.documento)}</td><td>${esc(f.numero_certificado.slice(SERIE.length))}</td><td>${esc(r ? est[r.estado] || r.estado : 'Sin enviar')}</td>
       <td><input class="correo-reenvio" data-k="${k}" value="${esc(f.correo)}"></td><td><button class="sec btn-reenviar" data-k="${k}" data-l="${esc(l.nombre)}" data-n="${esc(f.numero_certificado)}">Reenviar</button></td></tr>`;
   }).join('')}</tbody></table>`;
@@ -3050,6 +3052,7 @@ function certificados({ incluirPrueba = false } = {}) {
     if (l.prueba && !incluirPrueba) continue;
     for (const f of l.filas) {
       const r = reg.get(f.numero_certificado);
+      if (!l.prueba && !(r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO'))) completarCorreo(f);
       let envio = 'pendiente';
       if (l.prueba) envio = 'prueba';
       else if (r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO')) envio = 'enviado';
@@ -3522,6 +3525,17 @@ function valorActual(doc, campo) {
   const d = S.donantes.find((x) => x.doc === doc);
   if (!d) { const c = S.correcciones.get(doc); return c && c[campo] ? c[campo].valor : ''; }
   return { nombre: d.nombre, correo: d.correo, celular: d.celular, observaciones: d.observacion }[campo] || '';
+}
+/* Los lotes guardan el correo que la persona tenía al emitir. Si entonces no tenía y después se corrigió o se eligió uno,
+   se usa el actual (solo en pantalla y al enviar; el manifiesto original no se modifica). */
+function completarCorreo(f) {
+  if (!f || correoValido(f.correo)) return f;
+  const doc = normDoc(f.documento);
+  const c = S.correcciones && S.correcciones.get(doc); const v = c && c.correo && limpiar(c.correo.valor).toLowerCase();
+  const d = !(v && correoValido(v)) && S.donantes.find((x) => x.doc === doc);
+  const actual = v && correoValido(v) ? v : d && correoValido(d.correo) ? d.correo : '';
+  if (actual) { f.correoEmitido = f.correo || ''; f.correo = actual; }
+  return f;
 }
 async function guardarCorreccion(doc, cambios, fuente, observacion = '', op = {}) {
   const filas = Object.entries(cambios).map(([campo, valor]) => ({
