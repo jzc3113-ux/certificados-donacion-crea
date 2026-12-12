@@ -253,10 +253,11 @@ function mcMeses() {
   const porDoc = new Map(); let max = 0;
   if (S.pagos) for (const p of S.pagos.values()) {
     if (p.plataforma !== 'MC Procesos' || !p.doc || !p.f) continue;
+    const doc = S.docCorregido.get(p.doc) || p.doc;
     const k = p.f.y * 12 + (p.f.m - 1);
     if (k > max) max = k;
-    const e = porDoc.get(p.doc) || { meses: new Set(), ult: null };
-    e.meses.add(k); if (!e.ult || fkey(p.f) > fkey(e.ult)) e.ult = p.f; porDoc.set(p.doc, e);
+    const e = porDoc.get(doc) || { meses: new Set(), ult: null };
+    e.meses.add(k); if (!e.ult || fkey(p.f) > fkey(e.ult)) e.ult = p.f; porDoc.set(doc, e);
   }
   mcCache = { n, ult: max ? max - 1 : null, porDoc }; // último mes cerrado = el anterior al último mes con datos
   return mcCache;
@@ -271,9 +272,10 @@ function bajaInferidaMC(doc) {
     archivo: `MC: último cobro ${fTxtAfil(e.ult)}, sin cobros en ${mm(ult)}` };
 }
 function desafiliacion(d) {
-  const recs = [...((S.afiliaciones && S.afiliaciones.get(d.doc)) || new Map()).values()];
+  const docs = [d.doc, ...(d.docDe || [])]; // el documento correcto y los mal escritos que se le unieron
+  const recs = docs.flatMap((x) => [...((S.afiliaciones && S.afiliaciones.get(x)) || new Map()).values()]);
   if (!recs.some((r) => r.plataforma === 'MC Procesos' && AFIL_BAJA.test(r.estado))) { const b = bajaInferidaMC(d.doc); if (b) recs.push(b); }
-  for (const c of Pn.segmentos || []) { const r = c.regs.get(d.doc); if (r && r.bajas) recs.push(...r.bajas); }
+  for (const c of Pn.segmentos || []) for (const x of docs) { const r = c.regs.get(x); if (r && r.bajas) recs.push(...r.bajas); }
   if (!recs.length) return null;
   const porPlat = new Map();
   for (const r of recs) { const l = porPlat.get(r.plataforma) || []; l.push(r); porPlat.set(r.plataforma, l); }

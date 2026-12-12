@@ -45,7 +45,7 @@ async function leerCorrecciones() {
 }
 /* La última fila de cada documento y campo es la que vale. Un valor vacío quita la corrección (vuelve a lo importado). */
 function aplicarCorrecciones() {
-  S.correcciones = new Map(); S.excluidos = new Map(); S.noDuplicado = new Set(); S.asignados = new Map();
+  S.correcciones = new Map(); S.docCorregido = new Map(); S.excluidos = new Map(); S.noDuplicado = new Set(); S.asignados = new Map();
   Q.solicitudes = new Map();
   for (const r of Q.filas) {
     const doc = normDoc(r.documento);
@@ -53,7 +53,8 @@ function aplicarCorrecciones() {
       const m = S.correcciones.get(doc) || {};
       m[r.campo] = { valor: r.valor, fuente: r.fuente_verificacion, responsable: r.responsable, fecha: r.fecha_registro, observacion: r.observacion };
       S.correcciones.set(doc, m);
-    } else if (r.tipo === 'EXCLUIR_PAGO') S.excluidos.set(r.referencia, r);
+    } else if (r.tipo === 'CORREGIR_DOC') { if (normDoc(r.valor)) S.docCorregido.set(doc, normDoc(r.valor)); else S.docCorregido.delete(doc); }
+    else if (r.tipo === 'EXCLUIR_PAGO') S.excluidos.set(r.referencia, r);
     else if (r.tipo === 'INCLUIR_PAGO') S.excluidos.delete(r.referencia);
     else if (r.tipo === 'NO_DUPLICADO') S.noDuplicado.add(r.referencia);
     else if (r.tipo === 'ASIGNAR_PAGO') { if (r.valor) S.asignados.set(r.referencia, normDoc(r.valor)); else S.asignados.delete(r.referencia); }
