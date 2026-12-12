@@ -295,7 +295,10 @@ function procesarFila(tipo, ix, r, archivo) {
     const nombre = (g('nom. beneficiario') || g('nom. tarjeta habiente'))
       .replace(/Ã[\u0091‘]/g, 'Ñ').replace(/Ã±/g, 'ñ');
     const id = 'NIUBIZ:' + (idt || ['SIN-ID', g('nro. lote'), doc, g('fecha proceso pago'), g('nro. reintento'), g('importe cargo'), aut].join('|'));
-    return { id, plataforma: 'Niubiz', ok, estado, doc, f, monto: numero(g('importe cargo')), nombre, correo: '', archivo };
+    // «Fecha Desafiliación» llena = Niubiz registró la baja de esa afiliación (confirmada). «Fecha Suspensión» NO es baja.
+    const fDesaf = fecha(g('fecha desafiliacion'));
+    const afil = g('fecha afiliacion') || g('num. token') || '';
+    return { id, plataforma: 'Niubiz', ok, estado, doc, f, monto: numero(g('importe cargo')), nombre, correo: '', archivo, fDesaf, afil };
   }
   if (tipo === 'AFRUS') {
     const estado = g('status').toUpperCase();
@@ -392,7 +395,11 @@ async function cargarArchivo(file) {
       info.mensaje = `Tiene columnas de ${rec.tipo === 'MC' ? 'MC' : rec.tipo === 'AFRUS' ? 'AFRUS' : 'Niubiz'}, pero sus estados son de suscripción (activa, cancelada…), no de cobro: no se usa para montos.`;
       return true;
     }
-    for (const p of tmp) { info.filas++; if (agregarPago(p) && p.ok) info.exitosos++; }
+    for (const p of tmp) {
+      info.filas++; if (agregarPago(p) && p.ok) info.exitosos++;
+      // Baja explícita en el reporte de cargos de Niubiz (una por afiliación, aunque se repita en varias filas).
+      if (p.fDesaf && p.doc) anotarAfiliacion(p.doc, { plataforma: 'Niubiz', sub: 'NIUBIZ-AFIL:' + (p.afil || p.doc), estado: 'DESAFILIADO', f: p.fDesaf, archivo: file.name, orden: p.orden });
+    }
     return true;
   };
 
