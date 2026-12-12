@@ -268,6 +268,10 @@ const ESTADO_COBRO = /^(SUCCEEDED|FAILED|REFUNDED|PENDING|DECLINED|ERROR|CHARGEB
 const ESTADO_SUSCRIPCION = /^(ACTIVE|ACTIVO|ACTIVA|INACTIVE|INACTIVO|INACTIVA|PAUSED|PAUSADO|PAUSADA|CANCELED|CANCELLED|CANCELADO|CANCELADA|SUSPENDIDO|SUSPENDIDA|DESAFILIADO|AFILIADO|EXPIRED|VENCIDO)$/i;
 function esReporteSuscripciones(pagos) {
   if (!pagos.length) return false;
+  // Reporte de suscripciones de AFRUS: todas las filas son de tipo «Subscription» y sus estados son de suscripción
+  // (activa, cancelada) o FAILED (último cobro rechazado). Si hubiera algún cobro exitoso o reembolsado, es un reporte de cobros.
+  if (pagos.every((p) => p.suscripcion) && pagos.every((p) => ESTADO_SUSCRIPCION.test(p.estado) || p.estado === 'FAILED') &&
+      pagos.some((p) => ESTADO_SUSCRIPCION.test(p.estado))) return true;
   if (pagos.some((p) => ESTADO_COBRO.test(p.estado))) return false;
   return pagos.filter((p) => ESTADO_SUSCRIPCION.test(p.estado)).length >= pagos.length * 0.8;
 }
@@ -302,6 +306,7 @@ function procesarFila(tipo, ix, r, archivo) {
       id: 'AFRUS:' + g('id'), plataforma: 'AFRUS', ok: estado === 'SUCCEEDED' && (!moneda || moneda.includes('sol')), estado,
       doc: normDoc(g('identification')), f, monto: numero(g('amount')),
       nombre: limpiar(g('first_name') + ' ' + g('last_name')), correo: g('email').toLowerCase(), campana: g('campaign'), archivo,
+      suscripcion: /^subscription$/i.test(g('type')),
     };
   }
   if (tipo === 'MC') {
@@ -383,7 +388,7 @@ async function cargarArchivo(file) {
     });
     if (esReporteSuscripciones(tmp)) {
       info.tipo = 'SUSCRIPCIONES'; info.filas = tmp.length; S.suscripciones += tmp.length;
-      tmp.forEach((p, i) => anotarAfiliacion(p.doc, { plataforma: p.plataforma, sub: p.id, estado: p.estado, f: fechaEstado(rec.ix, filasTmp[i]), archivo: file.name, orden: p.orden }));
+      tmp.forEach((p, i) => anotarAfiliacion(p.doc, { plataforma: p.plataforma, sub: p.id, estado: p.estado, f: fechaEstado(rec.ix, filasTmp[i]), archivo: file.name, orden: p.orden, inferida: p.plataforma === 'AFRUS' }));
       info.mensaje = `Tiene columnas de ${rec.tipo === 'MC' ? 'MC' : rec.tipo === 'AFRUS' ? 'AFRUS' : 'Niubiz'}, pero sus estados son de suscripción (activa, cancelada…), no de cobro: no se usa para montos.`;
       return true;
     }
