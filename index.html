@@ -2531,7 +2531,7 @@ async function iniciarM365() {
           const k = await marcarNumeracionDuplicada(r.dataset.l, motivo); await leerLotes(); aviso(`Lote marcado: ${k} certificado(s) con número duplicado quedan retenidos. No se borró nada.`, 'ok');
         } else if (r.classList.contains('reemitir-lote')) {
           if (!confirm('Se crearán certificados NUEVOS, con números correlativos nuevos, para los mismos donantes, montos y sustento. El lote original se conserva sin cambios. No se envía ningún correo. ¿Continuar?')) { r.disabled = false; return; }
-          const x = await reemitirLote(r.dataset.l); aviso(`Reemitidos ${x.cantidad} certificado(s): N.º ${x.desde} al ${x.hasta} (lote ${x.nombre}). Todavía no se envió nada.`, 'ok');
+          const x = await reemitirLote(r.dataset.l, (t) => { r.textContent = t; }); aviso(`Reemitidos ${x.cantidad} certificado(s): N.º ${x.desde} al ${x.hasta} (lote ${x.nombre}). Todavía no se envió nada.`, 'ok');
         } else await marcarPrueba(r.dataset.l);
         pintarLotes();
       } catch (err) { aviso('No se pudo completar la acción: ' + err.message, 'error'); }
@@ -2763,7 +2763,8 @@ async function marcarNumeracionDuplicada(nombreLote, motivo) {
 /* Vuelve a emitir, con números nuevos y correlativos, los certificados de un lote marcado. Conserva donante, montos,
    período, fecha de emisión y sustento (las mismas filas de pago, con el número nuevo); el lote original no se toca.
    Solo genera si los montos actuales coinciden con los del certificado original. */
-async function reemitirLote(nombreLote) {
+/* avance(texto): muestra el progreso. Entre un PDF y otro se cede el control al navegador para que la página no se congele. */
+async function reemitirLote(nombreLote, avance = () => {}) {
   const viejo = M.lotes.find((l) => l.nombre === nombreLote);
   if (!viejo || !viejo.incidente) throw new Error('Primero marca el lote como «numeración duplicada».');
   if (M.lotes.some((l) => l.reemplazaA === viejo.nombre)) throw new Error('Este lote ya se volvió a emitir.');
@@ -2793,7 +2794,9 @@ async function reemitirLote(nombreLote) {
   const plant = { personas: await plantillaDe('personas'), empresas: S.plantillas.empresas ? await plantillaDe('empresas') : null };
   const manifiesto = [['numero_certificado', 'tipo', 'documento', 'nombre', 'correo', 'periodo_desde', 'periodo_hasta', 'cantidad_pagos', 'monto_total', 'moneda', 'archivo', 'fecha_emision', 'plataformas', 'reemplaza_a', 'lote_original']];
   const reporte = []; const pdfs = [];
-  for (const { f, d } of items) {
+  const pausa = () => new Promise((ok) => setTimeout(ok, 0));
+  for (const [k, { f, d }] of items.entries()) {
+    avance(`Generando PDF ${k + 1} de ${items.length}… no cierres esta pestaña`); await pausa();
     const num = mapa.get(f.numero_certificado);
     const Pf = params(); Pf.emision = fecha(f.fecha_emision) || Pf.emision;
     const archivo = `CERTIFICADO DE DONACIÓN - ${num} - ${d.doc}.pdf`;
@@ -2817,7 +2820,8 @@ async function reemitirLote(nombreLote) {
     'LEEME.txt': `Reemisión del ${new Date().toLocaleString('es-PE')} por numeración duplicada.\r\nReemplaza al lote ${viejo.nombre} (se conserva sin cambios).\r\nNúmeros nuevos: ${SERIE}${n} a ${SERIE}${n + items.length - 1}.\r\nEquivalencias en REEMISION.csv.\r\n`,
   };
   for (const [nom, txt] of Object.entries(control)) await subir(`${rel}/${nom}`, new TextEncoder().encode(txt));
-  for (const p of pdfs) await subir(`${rel}/certificados/${p.archivo}`, p.bytes);
+  for (const [k, p] of pdfs.entries()) { avance(`Guardando PDF ${k + 1} de ${pdfs.length} en SharePoint… no cierres esta pestaña`); await subir(`${rel}/certificados/${p.archivo}`, p.bytes); }
+  avance('Anotando en Emitidos…');
   await anotarEmitidos({ reporte, nombreLote: nombre });
   await subir(`${RUTAS.control}/incidentes/reemision_${nombre}.csv`, new TextEncoder().encode(csv(equivalencias)), false);
   await leerLotes(); await leerEmitidos();

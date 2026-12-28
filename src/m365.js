@@ -934,7 +934,7 @@ async function iniciarM365() {
           const k = await marcarNumeracionDuplicada(r.dataset.l, motivo); await leerLotes(); aviso(`Lote marcado: ${k} certificado(s) con número duplicado quedan retenidos. No se borró nada.`, 'ok');
         } else if (r.classList.contains('reemitir-lote')) {
           if (!confirm('Se crearán certificados NUEVOS, con números correlativos nuevos, para los mismos donantes, montos y sustento. El lote original se conserva sin cambios. No se envía ningún correo. ¿Continuar?')) { r.disabled = false; return; }
-          const x = await reemitirLote(r.dataset.l); aviso(`Reemitidos ${x.cantidad} certificado(s): N.º ${x.desde} al ${x.hasta} (lote ${x.nombre}). Todavía no se envió nada.`, 'ok');
+          const x = await reemitirLote(r.dataset.l, (t) => { r.textContent = t; }); aviso(`Reemitidos ${x.cantidad} certificado(s): N.º ${x.desde} al ${x.hasta} (lote ${x.nombre}). Todavía no se envió nada.`, 'ok');
         } else await marcarPrueba(r.dataset.l);
         pintarLotes();
       } catch (err) { aviso('No se pudo completar la acción: ' + err.message, 'error'); }
