@@ -800,18 +800,25 @@ function actualizarPaso3() {
   const ofi = S.oficial && !S.oficial.error ? S.oficial : null;
   $('#caja-numero').hidden = prueba;
   $('#num-auto').hidden = !ofi; $('#num-manual').hidden = !!ofi;
+  // Control de numeración en TODAS las fuentes y para todo el rango (también en modo manual, sin Excel oficial).
+  const probNum = prueba ? [] : problemasRango(sig, Math.max(1, listos), { sinReservas: true });
+  const u = prueba ? null : ultimoUsado({ sinReservas: true });
+  $('#num-bloqueo').hidden = !probNum.length;
+  $('#num-bloqueo').innerHTML = probNum.length ? '✕ <b>No se puede usar este número.</b> ' + probNum.map(esc).join(' ') : '';
+  if (probNum.length) $('#confirmo-num').checked = false;
   if (ofi && !prueba) {
-    const libre = sig !== null && sig >= ofi.siguiente;
+    const libre = sig !== null && sig >= ofi.siguiente && !probNum.length;
     $('#confirmo-num').checked = libre;
     $('#num-auto').className = 'caja ' + (libre ? 'ok' : 'mal');
     const hora = ofi.leido.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
     $('#num-auto').innerHTML = libre
       ? `✓ <b>Número revisado en el Excel oficial</b> (hoy a las ${hora}): el último usado es el <b>${SERIE}${ofi.max}</b>, así que este número está libre. No tienes que abrir el Excel.`
-      : `✕ <b>Ese número ya está usado en el Excel oficial.</b> El último usado es el ${SERIE}${ofi.max}: usa el <b>${Math.max(ofi.siguiente, S.maxEmitido + 1)}</b> o uno mayor.`;
+      : sig !== null && sig < ofi.siguiente ? `✕ <b>Ese número ya está usado en el Excel oficial.</b> El último usado es el ${SERIE}${ofi.max}: usa el <b>${u.siguiente}</b>.`
+        : `✕ <b>Ese número ya está usado por la app</b> aunque todavía no figure en el Excel oficial (último usado: ${SERIE}${u.max}). Usa el <b>${u.siguiente}</b>.`;
   } else if (!ofi) {
     $('#num-manual-motivo').innerHTML = S.oficial && S.oficial.error ? `No se pudo revisar el número automáticamente: ${esc(S.oficial.error)}.` : '';
   }
-  const numOk = prueba || $('#confirmo-num').checked;
+  const numOk = prueba || ($('#confirmo-num').checked && !probNum.length);
   const ok = listos > 0 && plantillasOk && sig !== null && muestras >= necesarias && numOk && $('#confirmo').checked;
   const etiqueta = prueba ? `Crear ${listos.toLocaleString('es-PE')} certificado(s) de PRUEBA` : listos === 1 ? 'Crear 1 certificado' : `Crear ${listos.toLocaleString('es-PE')} certificados`;
   $('#btn-generar').disabled = !ok; $('#btn-generar').textContent = listos ? etiqueta + ' y descargar ZIP' : 'Crear y descargar ZIP';
@@ -834,7 +841,7 @@ function actualizarPaso3() {
   if (!prueba && sig !== null && listos) $('#rango-numeros').textContent = `→ hasta el ${SERIE}${sig + listos - 1}`;
   else $('#rango-numeros').textContent = '';
   $('#texto-confirmo-num').innerHTML = sig !== null ? `Revisé el Excel oficial: el N.º <b>${SERIE}${sig}</b> está libre (no tiene nombre en la hoja REPORTE).` : 'Escribe arriba el número del primer certificado.';
-  const motivo = !listos ? 'No hay personas seleccionadas.' : !plantillasOk ? 'Falta una plantilla.' : sig === null ? 'Falta el número del primer certificado.' : muestras < necesarias ? `Faltan ${necesarias - muestras} ejemplo(s) por mirar (paso 2).` : !numOk ? 'Confirma el número en el Excel.' : !$('#confirmo').checked ? 'Marca la casilla de confirmación.' : '';
+  const motivo = !listos ? 'No hay personas seleccionadas.' : !plantillasOk ? 'Falta una plantilla.' : sig === null ? 'Falta el número del primer certificado.' : muestras < necesarias ? `Faltan ${necesarias - muestras} ejemplo(s) por mirar (paso 2).` : probNum.length ? 'El número de certificado no es válido (ver arriba).' : !numOk ? 'Confirma el número en el Excel.' : !$('#confirmo').checked ? 'Marca la casilla de confirmación.' : '';
   $('#motivo-3').textContent = motivo;
   if (typeof uxActualizar === 'function') uxActualizar();
 }
@@ -1004,7 +1011,7 @@ async function iniciar() {
       } catch (e) { aviso(`${f.name}: no se pudo leer (${e.message}).`, 'error'); }
     }
     $('#cargando').hidden = true;
-    if (S.maxEmitido && !$('#p-numero').value) $('#p-numero').value = String(S.maxEmitido + 1);
+    { const u = ultimoUsado(); const v = siguienteNumero(); if (u.max && (!v || v <= u.max)) $('#p-numero').value = String(u.siguiente); }
     pintarArchivos(); actualizarPaso3();
   };
   zona.addEventListener('dragover', (e) => { e.preventDefault(); zona.classList.add('sobre'); });

@@ -6,6 +6,7 @@ const CFG_DEFECTO = {
   clientId: '', tenantId: '',
   host: 'creamas.sharepoint.com', sitio: '/sites/Recaudacion2026DataLake', biblioteca: 'inbox', carpeta: 'Certificados 2026',
   buzon: 'amigos@creamas.org', pausaMs: 2500,
+  acuseEntrega: false, // pedir acuse de entrega (llega a la Bandeja de entrada del buzón) para confirmar la entrega
   // Excel oficial (solo lectura): "driveId|itemId" del libro SIST. ADMINIS. - CERTIFICADOS DE DONACIÓN.
   excelOficial: 'b!95ZcP-DRmE6LImxkSHfAqEMmwfFGlStMvT-SXYQZ4O1ZcVXILiuVSoMu-50MDoQ7|01GKN26PC5FOMKMI4USJAI7RTM4II7ENJY',
 };
@@ -165,11 +166,11 @@ async function abrirRegistro() {
     todas.push(reg);
     if (reg.estado === 'PRUEBA_ENVIADA') pruebaLotes.add(reg.lote);
     const previo = porNumero.get(reg.numero_certificado);
-    // Prevalece el estado más avanzado: ENVIADO > ENVIANDO > ERROR > PRUEBA
-    const rango = { REENVIADO: 5, ENVIADO: 4, ENVIANDO: 3, ERROR: 2, PRUEBA_ENVIADA: 1 };
-    if (!previo || (rango[reg.estado] || 0) >= (rango[previo.estado] || 0)) porNumero.set(reg.numero_certificado, { ...reg, index: f.index });
+    // Prevalece el estado más avanzado (ver RANGO_ESTADO en numeracion.js)
+    if (!previo || (RANGO_ESTADO[estadoEfectivo(reg)] || 0) >= (RANGO_ESTADO[estadoEfectivo(previo)] || 0)) porNumero.set(reg.numero_certificado, { ...reg, index: f.index });
   }
-  M.registro = { base, porNumero, pruebaLotes, todas };
+  // porNumero se conserva solo como consulta; el estado de un certificado se lee SIEMPRE por lote + número + documento.
+  M.registro = { base, porNumero, porClave: indexarRegistro(todas), pruebaLotes, todas };
   return M.registro;
 }
 async function registrar(valores) {
@@ -381,6 +382,7 @@ async function actualizarDesdeSharePoint() {
     await leerLotes();
     await abrirRegistro();
     try { await leerEmitidos(); } catch (e) { M.emitidosNums = null; }
+    try { await leerReservas(); } catch (e) { NUM.reservasLeidas = false; NUM.error = e.message; }
     try { S.oficial = await leerExcelOficial(); } catch (e) { S.oficial = { error: e.message }; }
     if (typeof leerSegmentos === 'function') { await leerSegmentos(); await leerCierre(ejercicioActual()); }
     if (typeof Pn !== 'undefined') Pn.actualizado = new Date();
@@ -390,8 +392,11 @@ async function actualizarDesdeSharePoint() {
   }
   M.leyendo = false;
   $('#cargando').hidden = true;
-  const propuesto = Math.max(S.maxEmitido + 1, S.oficial && S.oficial.siguiente ? S.oficial.siguiente : 0);
-  if (propuesto > 1 && (S.oficial && S.oficial.siguiente || !$('#p-numero').value)) $('#p-numero').value = String(propuesto);
+  // El número propuesto sale de TODAS las fuentes (lotes, Emitidos, registro, reservas, Excel oficial), sin importar el
+  // ejercicio. Un valor guardado en el navegador o escrito antes nunca puede quedar por debajo del último usado.
+  const propuesto = ultimoUsado({ sinReservas: true }).siguiente;
+  const actual = siguienteNumero();
+  if (propuesto > 1 && (!actual || actual < propuesto || (S.oficial && S.oficial.siguiente))) $('#p-numero').value = String(propuesto);
   pintarArchivos(); actualizarPaso3(); pintarLotes();
 }
 
@@ -407,6 +412,10 @@ async function leerLotes() {
     const filas = [];
     let cab = null;
     recorrerCSV(texto, (r) => { if (!cab) { cab = r.map(sinTildes); return; } if (r.some((x) => limpiar(x))) filas.push(Object.fromEntries(cab.map((k, i) => [k, limpiar(r[i])]))); });
+    for (const f of filas) f.correo_manifiesto = f.correo || ''; // destinatario original, antes de completarlo con datos actuales
+    // Lote con números que ya usaba otro lote (incidente de numeración): se conserva, pero no se envía.
+    const incidente = hijos.some((h) => h.name === MARCA_INCIDENTE);
+    const reemplazaA = (filas[0] && filas[0].lote_original) || '';
     // Un lote de prueba (marca PRUEBA.txt o nombre lote_PRUEBA_) nunca cuenta para la numeración ni bloquea donantes.
     const prueba = /_PRUEBA_/i.test(c.name) || hijos.some((h) => h.name === 'PRUEBA.txt');
     const ejercicio = filas.length ? anioDe(filas[0].periodo_desde) : 0;
@@ -418,7 +427,7 @@ async function leerLotes() {
     const faltan = filas.filter((f) => !pdfs.has(f.archivo));
     // Envíos que Microsoft aceptó pero que no se pudieron anotar en el registro (ver confirmarRegistro).
     const confirmados = new Set(hijos.some((h) => h.name === 'confirmaciones' && h.folder) ? (await listar(c.rel + '/confirmaciones')).map((h) => h.name.replace(/\.txt$/, '')) : []);
-    M.lotes.push({ nombre: c.name, rel: c.rel, filas, pdfs, prueba, ejercicio, faltan, confirmados, reporteItem: hijos.find((h) => h.name === 'filas_para_REPORTE.txt') || null });
+    M.lotes.push({ nombre: c.name, rel: c.rel, filas, pdfs, prueba, ejercicio, faltan, confirmados, incidente, reemplazaA, reporteItem: hijos.find((h) => h.name === 'filas_para_REPORTE.txt') || null, sustentoItem: hijos.find((h) => h.name === 'sustento_pagos.csv') || null });
   }
 }
 
@@ -427,14 +436,28 @@ async function leerLotes() {
    SharePoint garantiza que solo una persona lo logra. Una reserva de más de 2 horas sin lote se considera abandonada. */
 async function reservarNumero(n, cantidad) {
   const rel = `${RUTAS.lotes}/_reservas/${n}.txt`;
-  const texto = new TextEncoder().encode(`numero_inicial: ${SERIE}${n}\ncantidad: ${cantidad}\nreservado_por: ${M.yo ? (M.yo.mail || M.yo.userPrincipalName) : ''}\nfecha: ${new Date().toISOString()}\n`);
-  try { await subir(rel, texto, false); return; }
+  const yo = M.yo ? (M.yo.mail || M.yo.userPrincipalName) : '';
+  const texto = new TextEncoder().encode(`numero_inicial: ${SERIE}${n}\nnumero_final: ${SERIE}${n + cantidad - 1}\ncantidad: ${cantidad}\nreservado_por: ${yo}\nfecha: ${new Date().toISOString()}\n`);
+  // Una reserva protege TODO el rango, no solo el número inicial.
+  await leerReservas();
+  const solapa = (lista) => lista.filter((r) => r.desde !== n && reservaVigente(r) && r.desde <= n + cantidad - 1 && r.hasta >= n);
+  const antes = solapa(NUM.reservas);
+  if (antes.length) { const e = new Error(`Los números ${SERIE}${n} al ${n + cantidad - 1} se cruzan con la reserva ${antes[0].desde}–${antes[0].hasta} de ${antes[0].por || 'otra persona'}. No se creó nada. Pulsa "Leer la carpeta otra vez".`); e.cambioNumero = true; throw e; }
+  const despues = async () => {
+    await leerReservas();
+    const cruce = solapa(NUM.reservas); // si dos personas se cruzan, ambas se detienen: nunca hay duplicados
+    if (cruce.length) {
+      await subir(`${RUTAS.lotes}/_reservas/${n}.liberada.txt`, new TextEncoder().encode(`liberada_por: ${yo}\nfecha: ${new Date().toISOString()}\nmotivo: se cruzó con la reserva ${cruce[0].desde}-${cruce[0].hasta}\n`), true);
+      const e = new Error(`Otra persona reservó al mismo tiempo números que se cruzan (${cruce[0].desde}–${cruce[0].hasta}). No se creó nada. Pulsa "Leer la carpeta otra vez".`); e.cambioNumero = true; throw e;
+    }
+  };
+  try { await subir(rel, texto, false); await despues(); return; }
   catch (e) {
     if (e.status !== 409) throw e;
     const it = await graph('GET', rutaDrive(rel)).catch(() => null);
     const edad = it && it.lastModifiedDateTime ? Date.now() - Date.parse(it.lastModifiedDateTime) : 0;
     const usado = M.lotes.some((l) => !l.prueba && l.filas.some((f) => f.numero_certificado === SERIE + n));
-    if (!usado && edad > 2 * 3600e3) { await subir(rel, texto, true); return; }
+    if (!usado && edad > 2 * 3600e3) { await subir(rel, texto, true); await despues(); return; }
     const err = new Error(`Otra persona reservó el N.º ${SERIE}${n} ${edad ? `hace ${Math.max(1, Math.round(edad / 60000))} min` : 'hace poco'} y está creando certificados con ese número. No se creó nada. Espera unos minutos, pulsa "Leer la carpeta otra vez" y vuelve a intentarlo.`);
     err.cambioNumero = true; throw err;
   }
@@ -453,7 +476,18 @@ async function generarEnSharePoint() {
       const e = new Error(`Mientras tanto se emitió el N.º ${SERIE}${o.max} en el Excel oficial. Actualicé el número a ${$('#p-numero').value}: revísalo y vuelve a pulsar Crear. No se creó nada.`); e.cambioNumero = true; throw e;
     }
   }
-  if (!esPrueba) await reservarNumero(siguienteNumero(), seleccionados().length);
+  if (!esPrueba) {
+    // Control definitivo: se releen lotes, registro, Emitidos y reservas y se valida el rango completo.
+    await actualizarNumeracion();
+    const prob = problemasRango(siguienteNumero(), seleccionados().length);
+    if (prob.length) {
+      // Solo se corrige solo si el número ya está usado; ante una reserva vigente de otra persona se espera (sin huecos).
+      const u = ultimoUsado({ sinReservas: true });
+      if (siguienteNumero() <= u.max) { $('#p-numero').value = String(u.siguiente); actualizarPaso3(); }
+      const e = new Error(prob.join(' ') + ' No se creó nada.'); e.cambioNumero = true; throw e;
+    }
+    await reservarNumero(siguienteNumero(), seleccionados().length);
+  }
   const L = await prepararLote();
   const rel = `${RUTAS.lotes}/${L.nombreLote}`;
   $('#progreso-texto').textContent = 'Guardando en SharePoint…';
@@ -482,19 +516,21 @@ async function generarEnSharePoint() {
 }
 
 /* ------------------------------------------------------------ envío */
+/* Estado de envío de cada certificado del lote. La fila del registro debe coincidir en lote, número y documento
+   (envioDe); una fila de otro lote con el mismo número no cuenta. Un lote marcado por numeración duplicada no envía. */
 function pendientesDe(lote) {
-  const reg = M.registro ? M.registro.porNumero : new Map();
-  const pend = [], inciertos = [], enviados = [], sinCorreo = [];
+  const pend = [], inciertos = [], enviados = [], sinCorreo = [], revisar = [], bloqueados = [];
   for (const f of lote.filas) {
-    const r = reg.get(f.numero_certificado);
-    if (!(r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO'))) completarCorreo(f);
-    if (r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO')) enviados.push(f);
-    else if (lote.confirmados && lote.confirmados.has(archivoConfirmacion(f.numero_certificado))) enviados.push(f);
-    else if (r && r.estado === 'ENVIANDO') inciertos.push(f);
+    const e = envioDe(lote, f);
+    if (!ENVIADO_ALGUNO.has(e.estado)) completarCorreo(f);
+    if (ENVIADO_ALGUNO.has(e.estado)) enviados.push(f);
+    else if (e.estado === 'revisar') revisar.push(f);
+    else if (e.estado === 'duda') inciertos.push(f);
+    else if (lote.incidente) bloqueados.push(f);
     else if (!correoValido(f.correo)) sinCorreo.push(f);
     else pend.push(f);
   }
-  return { pend, inciertos, enviados, sinCorreo };
+  return { pend, inciertos, enviados, sinCorreo, revisar, bloqueados };
 }
 
 /* Si Microsoft aceptó el correo pero el registro falla, se reintenta y, si sigue fallando, se deja una confirmación
@@ -518,15 +554,14 @@ async function confirmarRegistro(lote, valores, idx) {
 }
 /* Pasa al registro los envíos confirmados que no quedaron anotados. No envía ningún correo. */
 function sinRegistrar(l) {
-  const reg = M.registro ? M.registro.porNumero : new Map();
-  return l.filas.filter((f) => l.confirmados && l.confirmados.has(archivoConfirmacion(f.numero_certificado)) && !(reg.get(f.numero_certificado) && ['ENVIADO', 'REENVIADO'].includes(reg.get(f.numero_certificado).estado)));
+  return l.filas.filter((f) => l.confirmados && l.confirmados.has(archivoConfirmacion(f.numero_certificado)) && !esAceptado(envioDe(l, f).r));
 }
 async function regularizarRegistro(nombreLote) {
   const lote = M.lotes.find((l) => l.nombre === nombreLote);
   await abrirRegistro();
   let n = 0;
   for (const f of sinRegistrar(lote)) {
-    await registrar({ fecha_registro: new Date().toISOString(), lote: lote.nombre, numero_certificado: f.numero_certificado, documento: f.documento, nombre: f.nombre, correo: f.correo, monto_total: f.monto_total, archivo: f.archivo, estado: 'ENVIADO', fecha_envio: '', detalle: 'Regularizado: Microsoft aceptó el envío, pero el registro había fallado (ver carpeta confirmaciones)' });
+    await registrar({ fecha_registro: new Date().toISOString(), lote: lote.nombre, numero_certificado: f.numero_certificado, documento: f.documento, nombre: f.nombre, correo: f.correo, monto_total: f.monto_total, archivo: f.archivo, estado: 'ACEPTADO_MS', fecha_envio: '', detalle: 'Regularizado: Microsoft aceptó el envío, pero el registro había fallado (ver carpeta confirmaciones)' });
     n++;
   }
   await abrirRegistro();
@@ -669,6 +704,7 @@ async function enviarLote(nombreLote, prueba) {
   const lote = M.lotes.find((l) => l.nombre === nombreLote);
   if (!prueba && lote.prueba) { aviso('Este es un lote de PRUEBA: no se puede enviar a donantes.', 'error'); return; }
   if (lote.faltan.length) { aviso('Este lote está incompleto: primero pulsa "Completar lote".', 'error'); return; }
+  if (lote.incidente && !prueba) { aviso('Este lote tiene números de certificado que ya usaba otro lote: no se envía. Usa "Volver a emitir con números nuevos".', 'error'); return; }
   await abrirRegistro();
   let { pend, inciertos } = pendientesDe(lote);
   if (!pend.length) { aviso('Ya se enviaron todos los certificados de este grupo.', 'info'); return; }
@@ -699,12 +735,13 @@ async function enviarLote(nombreLote, prueba) {
           body: { contentType: 'HTML', content: cuerpoCorreo(f) },
           toRecipients: [{ emailAddress: { address: prueba ? destinoPrueba : f.correo } }],
           attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: f.archivo, contentType: 'application/pdf', contentBytes: b64(bytes) }],
+          ...marcaCorreo(lote, f),
         },
         saveToSentItems: true,
       });
       aceptado = true; // desde aquí el correo ya salió: un fallo del registro NO es un error de envío
       const ok = prueba ? await confirmarRegistro(lote, { ...base, estado: 'PRUEBA_ENVIADA', fecha_envio: new Date().toISOString(), detalle: 'a ' + destinoPrueba }, null)
-        : await confirmarRegistro(lote, { ...base, estado: 'ENVIADO', fecha_envio: new Date().toISOString() }, idx);
+        : await confirmarRegistro(lote, { ...base, estado: 'ACEPTADO_MS', fecha_envio: new Date().toISOString(), detalle: 'Microsoft aceptó el envío (falta verificar en Elementos enviados)' }, idx);
       if (!ok) { t.sinRegistro = (t.sinRegistro || 0) + 1; aviso(`${f.numero_certificado}: se envió, pero no se pudo anotar en el registro. Quedó una confirmación en la carpeta del lote; no se volverá a enviar.`, 'warn'); }
       t.ok++;
     } catch (e) {
@@ -738,6 +775,7 @@ async function reenviar(nombreLote, numero, correo) {
   const f = lote && lote.filas.find((x) => x.numero_certificado === numero);
   if (!f) throw new Error('No se encontró ese certificado.');
   if (lote.prueba) { aviso('Ese certificado es de un lote de PRUEBA: no se envía a donantes.', 'error'); return; }
+  if (lote.incidente) { aviso('Ese certificado tiene un número que ya usaba otro lote: no se envía. Usa el certificado reemitido.', 'error'); return; }
   correo = limpiar(correo).toLowerCase();
   if (!correoValido(correo)) { aviso('Ese correo no parece válido. Revísalo.', 'warn'); return; }
   if (!confirm(`Se reenviará el certificado N.º ${numero} de ${f.nombre} a ${correo}. ¿Continuar?`)) return;
@@ -753,10 +791,11 @@ async function reenviar(nombreLote, numero, correo) {
         body: { contentType: 'HTML', content: cuerpoCorreo(f) },
         toRecipients: [{ emailAddress: { address: correo } }],
         attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: f.archivo, contentType: 'application/pdf', contentBytes: b64(bytes) }],
+        ...marcaCorreo(lote, f),
       },
       saveToSentItems: true,
     });
-    const okReg = await confirmarRegistro(lote, { fecha_registro: new Date().toISOString(), lote: lote.nombre, numero_certificado: f.numero_certificado, documento: f.documento, nombre: f.nombre, correo, monto_total: f.monto_total, archivo: f.archivo, estado: 'REENVIADO', fecha_envio: new Date().toISOString(), detalle: correo !== f.correo ? 'correo corregido (antes ' + f.correo + ')' : '' }, null);
+    const okReg = await confirmarRegistro(lote, { fecha_registro: new Date().toISOString(), lote: lote.nombre, numero_certificado: f.numero_certificado, documento: f.documento, nombre: f.nombre, correo, monto_total: f.monto_total, archivo: f.archivo, estado: 'REENVIADO', fecha_envio: new Date().toISOString(), detalle: 'reenvío aceptado por Microsoft' + (correo !== f.correo ? '; correo corregido (antes ' + f.correo + ')' : '') }, null);
     if (!okReg) aviso('El certificado se reenvió, pero no se pudo anotar en el registro. Quedó una confirmación en la carpeta del lote.', 'warn');
     if (correo !== f.correo && typeof guardarCorreccion === 'function') guardarCorreccion(normDoc(f.documento), { correo }, 'Correo corregido al reenviar', '', { silencioso: true });
     f.correo = correo;
@@ -773,12 +812,11 @@ function pintarReenvio() {
   const res = [];
   for (const l of M.lotes) for (const f of l.filas) if (sinTildes(f.nombre + ' ' + f.documento).includes(q)) res.push({ l, f });
   if (!res.length) { caja.innerHTML = '<p class="muted">No hay certificados emitidos para esa búsqueda.</p>'; return; }
-  const reg = M.registro ? M.registro.porNumero : new Map();
-  const est = { ENVIADO: 'Enviado', REENVIADO: 'Reenviado', ERROR: 'No se pudo enviar', ENVIANDO: 'En duda', PRUEBA_ENVIADA: 'Sin enviar' };
+  const est = { aceptado: 'Aceptado por Microsoft', enviado: 'Enviado (verificado)', entregado: 'Entrega confirmada', error: 'No se pudo enviar', duda: 'En duda', revisar: 'Destinatario no coincide', pendiente: 'Sin enviar' };
   caja.innerHTML = `<table style="margin-top:10px"><thead><tr><th>Nombre</th><th>DNI</th><th>N.º</th><th>Estado</th><th>Correo</th><th></th></tr></thead><tbody>${res.slice(0, 20).map(({ l, f }, k) => {
-    const r = reg.get(f.numero_certificado);
+    const e = envioDe(l, f);
     completarCorreo(f);
-    return `<tr><td>${esc(f.nombre)}</td><td>${esc(f.documento)}</td><td>${esc(f.numero_certificado.slice(SERIE.length))}</td><td>${esc(r ? est[r.estado] || r.estado : 'Sin enviar')}</td>
+    return `<tr><td>${esc(f.nombre)}</td><td>${esc(f.documento)}</td><td>${esc(f.numero_certificado.slice(SERIE.length))}</td><td>${esc(l.incidente ? 'Número duplicado: no válido' : est[e.estado] || e.estado)}</td>
       <td><input class="correo-reenvio" data-k="${k}" value="${esc(f.correo)}"></td><td><button class="sec btn-reenviar" data-k="${k}" data-l="${esc(l.nombre)}" data-n="${esc(f.numero_certificado)}">Reenviar</button></td></tr>`;
   }).join('')}</tbody></table>`;
 }
@@ -822,12 +860,23 @@ function pintarLotes() {
     const avisos = [];
     if (l.faltan.length) avisos.push(`<div class="caja mal"><b>Lote incompleto:</b> faltan ${l.faltan.length} PDF (la subida se cortó). No se puede enviar hasta completarlo. <button class="sec completar-lote" data-l="${n}">Completar lote</button></div>`);
     if (sa.length) avisos.push(`<div class="caja warn"><b>${sa.length} certificado(s) no están anotados en Emitidos</b> (Contabilidad no los verá). <button class="sec anotar-lote" data-l="${n}">Anotar en Emitidos</button></div>`);
+    if (l.incidente) avisos.push(`<div class="caja mal"><b>Números duplicados:</b> estos certificados usan números que ya tenía otro lote. Se conservan (PDF, manifiesto y sustento), pero no son válidos ni se envían.${M.lotes.some((x) => x.reemplazaA === l.nombre) ? ` Ya se volvieron a emitir en ${esc(M.lotes.find((x) => x.reemplazaA === l.nombre).nombre)}.` : ` <button class="sec reemitir-lote" data-l="${n}">Volver a emitir con números nuevos</button>`}</div>`);
+    else if (!l.prueba && l.filas.some((f) => M.lotes.some((o) => o !== l && !o.prueba && !o.incidente && o.filas.some((x) => x.numero_certificado === f.numero_certificado)))) {
+      const otro = M.lotes.find((o) => o !== l && !o.prueba && !o.incidente && o.filas.some((x) => l.filas.some((f) => f.numero_certificado === x.numero_certificado)));
+      const posterior = otro && (otro.nombre < l.nombre);
+      avisos.push(`<div class="caja mal"><b>Números repetidos con el lote ${esc(otro ? otro.nombre : '')}.</b> ${posterior ? 'Este lote es el posterior: sus certificados no son válidos.' : 'Este es el lote original.'} ${posterior ? `<button class="sec marcar-incidente" data-l="${n}">Marcar como numeración duplicada</button>` : ''}</div>`);
+    }
+    if (p.revisar.length) avisos.push(`<div class="caja warn"><b>${p.revisar.length} envío(s) anotados a un destinatario distinto del certificado.</b> No se cuentan como enviados ni se reenvían solos: revisa en Elementos enviados.</div>`);
+    if (p.enviados.length && !l.prueba && l.filas.some((f) => envioDe(l, f).estado === 'aceptado')) avisos.push(`<div class="caja info">«Aceptado por Microsoft» no confirma que el correo salió ni que llegó. <button class="sec verificar-envios" data-l="${n}">Verificar en Elementos enviados</button></div>`);
     const sr = sinRegistrar(l);
     if (sr.length) avisos.push(`<div class="caja warn"><b>${sr.length} envío(s) salieron pero no quedaron en el registro.</b> Microsoft los aceptó; no se volverán a enviar. <button class="sec regularizar-lote" data-l="${n}">Regularizar registro</button></div>`);
     if (p.sinCorreo.length) avisos.push(`<div class="caja info">${p.sinCorreo.length} certificado(s) sin correo válido: no se envían. Puedes descargarlos o, cuando tengas el correo, enviarlos desde "¿Un donante dice que no le llegó?".</div>`);
     const marcar = l.prueba ? '' : `<button class="link marcar-prueba" data-l="${n}">Marcar como lote de prueba</button>`;
+    const det = (() => { const c = { aceptado: 0, enviado: 0, entregado: 0 }; for (const f of l.filas) { const e = envioDe(l, f).estado; if (e in c) c[e]++; } return c; })();
+    const detTxt = `Aceptados por Microsoft: ${det.aceptado} · enviados (verificados): ${det.enviado} · entrega confirmada: ${det.entregado}`;
+    if (l.incidente) return `<div class="lote">${titulo}${avisos.join('')}<p class="caja info" style="margin-bottom:0">${p.bloqueados.length} certificado(s) retenidos. ${p.enviados.length ? detTxt : 'Ninguno se envió.'}</p></div>`;
     if (!p.pend.length) {
-      return `<div class="lote">${titulo}${avisos.join('')}<p class="caja ok" style="margin-bottom:0">✓ ${l.prueba ? 'Lote de prueba.' : `Enviados: ${p.enviados.length.toLocaleString('es-PE')}.`}${p.inciertos.length ? ` ${p.inciertos.length} en duda: revisa Elementos enviados.` : ''}</p>${marcar}</div>`;
+      return `<div class="lote">${titulo}${avisos.join('')}<p class="caja ok" style="margin-bottom:0">✓ ${l.prueba ? 'Lote de prueba.' : detTxt + '.'}${p.inciertos.length ? ` ${p.inciertos.length} en duda: revisa Elementos enviados.` : ''}</p>${marcar}</div>`;
     }
     const bloqueado = l.faltan.length > 0;
     const mPrueba = Math.min(PRUEBA_MAX, p.pend.length);
@@ -871,14 +920,23 @@ async function iniciarM365() {
     document.body.appendChild(a); a.click(); a.remove();
   });
   $('#lista-lotes').addEventListener('click', async (e) => {
-    const r = e.target.closest('.completar-lote, .anotar-lote, .marcar-prueba, .regularizar-lote');
+    const r = e.target.closest('.completar-lote, .anotar-lote, .marcar-prueba, .regularizar-lote, .verificar-envios, .marcar-incidente, .reemitir-lote');
     if (r) {
       r.disabled = true;
       try {
         if (r.classList.contains('completar-lote')) await completarLote(r.dataset.l);
         else if (r.classList.contains('anotar-lote')) await anotarPendientes(r.dataset.l);
         else if (r.classList.contains('regularizar-lote')) await regularizarRegistro(r.dataset.l);
-        else await marcarPrueba(r.dataset.l);
+        else if (r.classList.contains('verificar-envios')) { const t = await verificarEnvios(r.dataset.l); aviso(`Verificación: ${t.enviados} hallado(s) en Elementos enviados, ${t.entregados} con acuse de entrega, ${t.sinEvidencia} sin evidencia todavía. No se envió ningún correo.`, t.sinEvidencia ? 'warn' : 'ok'); }
+        else if (r.classList.contains('marcar-incidente')) {
+          const motivo = prompt('Motivo (queda en la carpeta del lote). Los certificados se conservan y dejan de poder enviarse:', 'Números ya usados por otro lote');
+          if (motivo === null) { r.disabled = false; return; }
+          const k = await marcarNumeracionDuplicada(r.dataset.l, motivo); await leerLotes(); aviso(`Lote marcado: ${k} certificado(s) con número duplicado quedan retenidos. No se borró nada.`, 'ok');
+        } else if (r.classList.contains('reemitir-lote')) {
+          if (!confirm('Se crearán certificados NUEVOS, con números correlativos nuevos, para los mismos donantes, montos y sustento. El lote original se conserva sin cambios. No se envía ningún correo. ¿Continuar?')) { r.disabled = false; return; }
+          const x = await reemitirLote(r.dataset.l); aviso(`Reemitidos ${x.cantidad} certificado(s): N.º ${x.desde} al ${x.hasta} (lote ${x.nombre}). Todavía no se envió nada.`, 'ok');
+        } else await marcarPrueba(r.dataset.l);
+        pintarLotes();
       } catch (err) { aviso('No se pudo completar la acción: ' + err.message, 'error'); }
       r.disabled = false; return;
     }

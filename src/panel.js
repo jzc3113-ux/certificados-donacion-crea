@@ -64,20 +64,20 @@ function universo() {
 /* Todos los certificados de los lotes, con su estado de envío. */
 function certificados({ incluirPrueba = false } = {}) {
   if (typeof M === 'undefined') return [];
-  const reg = M.registro ? M.registro.porNumero : new Map();
   const out = [];
   for (const l of M.lotes) {
     if (l.prueba && !incluirPrueba) continue;
+    if (l.incidente) continue; // números duplicados: no son certificados válidos (se ven en Envíos)
     for (const f of l.filas) {
-      const r = reg.get(f.numero_certificado);
-      if (!l.prueba && !(r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO'))) completarCorreo(f);
+      // El estado se toma solo de filas del registro con el mismo lote, número y documento (envioDe).
+      const e = envioDe(l, f); const r = e.r;
+      if (!l.prueba && !ENVIADO_ALGUNO.has(e.estado)) completarCorreo(f);
       let envio = 'pendiente';
       if (l.prueba) envio = 'prueba';
-      else if (r && (r.estado === 'ENVIADO' || r.estado === 'REENVIADO')) envio = 'enviado';
-      else if (l.confirmados && l.confirmados.has(archivoConfirmacion(f.numero_certificado))) envio = 'enviado';
-      else if (r && r.estado === 'ENVIANDO') envio = 'duda';
+      else if (ENVIADO_ALGUNO.has(e.estado)) envio = e.estado;
+      else if (e.estado === 'revisar' || e.estado === 'duda') envio = e.estado;
       else if (!correoValido(f.correo)) envio = 'sincorreo';
-      else if (r && r.estado === 'ERROR') envio = 'error';
+      else if (e.estado === 'error') envio = 'error';
       const ejercicio = anioDe(f.periodo_desde) || l.ejercicio; const emision = fecha(f.fecha_emision);
       // Parcial: emitido antes de que termine el ejercicio (no puede incluir todo el año). Anual: emitido con el ejercicio cerrado.
       const tipo = emision && ejercicio && emision.y > ejercicio ? 'Anual' : 'Parcial';
@@ -86,7 +86,7 @@ function certificados({ incluirPrueba = false } = {}) {
   }
   return out;
 }
-const ENVIO_TXT = { enviado: ['Enviado', 'ok'], pendiente: ['Pendiente de envío', 'warn'], sincorreo: ['Sin correo', 'warn'], error: ['Error de envío', 'mal'], duda: ['En duda', 'mal'], prueba: ['Prueba', ''] };
+const ENVIO_TXT = { aceptado: ['Aceptado por Microsoft', 'ok'], enviado: ['Enviado (verificado)', 'ok'], entregado: ['Entrega confirmada', 'ok'], revisar: ['Destinatario no coincide', 'mal'], pendiente: ['Pendiente de envío', 'warn'], sincorreo: ['Sin correo', 'warn'], error: ['Error de envío', 'mal'], duda: ['En duda', 'mal'], prueba: ['Prueba', ''] };
 const etqEnvio = (e) => `<span class="etq ${ENVIO_TXT[e][1]}">${ENVIO_TXT[e][0]}</span>`;
 
 /* ------------------------------------------------------------ barra de contexto (todas las pantallas) */
@@ -109,7 +109,7 @@ const DICC = {
   emitidos: ['Certificados emitidos', 'Certificados oficiales del ejercicio creados por la app (lotes de prueba excluidos).', 'Manifiestos de 04_LOTES'],
   certificado: ['Monto certificado', 'Suma de los montos de los certificados oficiales emitidos del ejercicio.', 'Manifiestos de 04_LOTES'],
   avance: ['Avance de emisión', 'Certificados emitidos ÷ (emitidos + pendientes de emisión + observados) del ejercicio y filtros elegidos.', 'Cálculo de la app'],
-  enviados: ['Certificados enviados', 'Certificados del ejercicio que Microsoft aceptó enviar (ENVIADO o REENVIADO). Enviado no significa entregado.', 'Registro de 03_CONTROL'],
+  enviados: ['Certificados enviados', 'Certificados del ejercicio que Microsoft aceptó enviar. Se distingue: aceptado por Microsoft, enviado (copia hallada en Elementos enviados) y entrega confirmada (acuse de entrega).', 'Registro de 03_CONTROL'],
   pendEnvio: ['Pendientes de envío', 'Certificados emitidos del ejercicio con correo válido que aún no se enviaron.', 'Registro + manifiestos'],
   errores: ['Envíos con error', 'Certificados cuyo último intento de envío falló (o quedó en duda).', 'Registro de 03_CONTROL'],
   sincorreo: ['Emitidos sin correo', 'Certificados emitidos que no se pueden enviar porque la persona no tiene un correo válido.', 'Manifiestos'],
@@ -137,8 +137,8 @@ function indicadores() {
     certificable: hay ? sum(U, montoD) : null, pendMonto: hay ? sum(eleg, montoD) : null, porPlataforma: !!Pn.plataforma,
     emitidos: M.lotes ? docsCert.size : null, certificado: M.lotes ? sum(certs, (c) => c.monto) : null,
     avance: denominador ? docsCert.size / denominador : null, denominador,
-    enviados: certs.filter((c) => c.envio === 'enviado').length, pendEnvio: certs.filter((c) => c.envio === 'pendiente').length,
-    errores: certs.filter((c) => c.envio === 'error' || c.envio === 'duda').length, sincorreo: certs.filter((c) => c.envio === 'sincorreo').length,
+    enviados: certs.filter((c) => ENVIADO_ALGUNO.has(c.envio)).length, pendEnvio: certs.filter((c) => c.envio === 'pendiente').length,
+    errores: certs.filter((c) => c.envio === 'error' || c.envio === 'duda' || c.envio === 'revisar').length, sincorreo: certs.filter((c) => c.envio === 'sincorreo').length,
     sindni: hay ? sinDoc.length : null, sindniMonto: sum(sinDoc, (p) => p.monto),
     desafiliados: desaf && hay ? U.filter((d) => desaf.docs.has(d.doc)).length : null, solicitudes: solic ? solic.docs.size : null,
   };
@@ -207,11 +207,11 @@ function pintarPanel() {
   const avance = I.avance === null ? null : `${Math.round(I.avance * 100)}%`;
   const certs = I.certs;
   const porMesEm = Array(12).fill(0), porMesEnv = Array(12).fill(0);
-  for (const c of certs) { if (c.emision && c.emision.y === I.E) porMesEm[c.emision.m - 1]++; if (c.envio === 'enviado' && c.envioFecha) porMesEnv[c.envioFecha.m - 1]++; }
+  for (const c of certs) { if (c.emision && c.emision.y === I.E) porMesEm[c.emision.m - 1]++; if (ENVIADO_ALGUNO.has(c.envio) && c.envioFecha) porMesEnv[c.envioFecha.m - 1]++; }
   const aportesMes = Array(12).fill(0);
   for (const d of I.U) for (const p of d.pagos) if (!Pn.plataforma || p.plataforma === Pn.plataforma) aportesMes[p.f.m - 1] += p.monto;
   const porPlat = PLAT.map(([k, n]) => ({ k: n, id: k, v: I.U.reduce((t, d) => t + d.pagos.filter((p) => p.plataforma === k).reduce((s, p) => s + p.monto, 0), 0) }));
-  const estados = [['enviado', '#2f6b12'], ['pendiente', '#0C00C0'], ['sincorreo', '#c99a00'], ['error', '#b42318'], ['duda', '#a3155f']].map(([e, c]) => ({ k: ENVIO_TXT[e][0], id: e, v: certs.filter((x) => x.envio === e).length, c }));
+  const estados = [['aceptado', '#5b8c3a'], ['enviado', '#2f6b12'], ['entregado', '#1d4a0a'], ['revisar', '#7a2e0e'], ['pendiente', '#0C00C0'], ['sincorreo', '#c99a00'], ['error', '#b42318'], ['duda', '#a3155f']].map(([e, c]) => ({ k: ENVIO_TXT[e][0], id: e, v: certs.filter((x) => x.envio === e).length, c }));
   const A = alertas(I);
   const lotes = (M.lotes || []).slice().sort((a, b) => b.nombre.localeCompare(a.nombre)).slice(0, 6);
   const segOpts = (Pn.segmentos || []).map((c) => `<option value="${esc(c.id)}" ${Pn.segmento === c.id ? 'selected' : ''}>${esc(c.nombre)} (${fmt(c.docs.size)})</option>`).join('');
@@ -269,7 +269,7 @@ function pintarHistorico() {
   const anios = [...new Set(todos.map((c) => c.ejercicio).filter(Boolean))].sort((a, b) => b - a);
   const q = sinTildes(H.q);
   const lista = todos.filter((c) => (!H.anio || String(c.ejercicio) === H.anio) && (!H.lote || c.l.nombre === H.lote) &&
-    (!H.estado || (H.estado === 'error' ? c.envio === 'error' || c.envio === 'duda' : c.envio === H.estado)) &&
+    (!H.estado || (H.estado === 'error' ? c.envio === 'error' || c.envio === 'duda' || c.envio === 'revisar' : H.estado === 'enviado' ? ENVIADO_ALGUNO.has(c.envio) : c.envio === H.estado)) &&
     (!q || sinTildes(`${c.f.nombre} ${c.doc} ${c.f.numero_certificado}`).includes(q)))
     .sort((a, b) => b.f.numero_certificado.localeCompare(a.f.numero_certificado, 'es', { numeric: true }));
   const POR = 50; const pags = Math.max(1, Math.ceil(lista.length / POR)); H.pag = Math.min(H.pag, pags - 1);
