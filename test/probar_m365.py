@@ -304,7 +304,7 @@ with sync_playwright() as p:
     fs[f'{RAIZ}/04_LOTES/_reservas/292.txt'] = b'reservado por otra persona'
     pg.check('#confirmo')
     pg.click('#btn-generar-sp')
-    pg.wait_for_function("document.body.innerText.includes('reservó el N.º')", timeout=30000)
+    pg.wait_for_function("document.body.innerText.includes('reservó el N.º') || document.body.innerText.includes('reserva de numeración')", timeout=30000)
     check(pg.evaluate('M.lotes.filter(l => !l.prueba).length') == 0, 'reserva de numeración: si otra persona reservó el número, no se crea nada')
     modif[f'{RAIZ}/04_LOTES/_reservas/292.txt'] = '2026-01-01T00:00:00Z'  # reserva abandonada hace horas
     pg.check('#confirmo')
@@ -368,14 +368,14 @@ with sync_playwright() as p:
     para = [c['para'] for c in correos]
     check(len(correos) == 6 and len(set(para)) == 6 and 'diego4@ficticio.pe' in para, 'reanudar envía solo el que faltaba; 6 donantes, sin duplicados')
     estados = [f[8] for f in filas if f[2]]
-    check(estados.count('ENVIADO') == 6 and estados.count('PRUEBA_ENVIADA') == 3, f'registro: 6 ENVIADO y 3 PRUEBA ({estados.count("ENVIADO")}, {estados.count("PRUEBA_ENVIADA")})')
-    check(pg.evaluate(f'pendientesDe({LOTE}).pend.length') == 0 and 'Enviados: 6' in pg.inner_text('#lista-lotes'), 'lote completo')
+    check(estados.count('ACEPTADO_MS') == 6 and estados.count('ENVIADO') == 0 and estados.count('PRUEBA_ENVIADA') == 3, f'registro: 6 ACEPTADO_MS (aceptado por Microsoft, aún sin verificar) y 3 PRUEBA ({estados.count("ACEPTADO_MS")}, {estados.count("PRUEBA_ENVIADA")})')
+    check(pg.evaluate(f'pendientesDe({LOTE}).pend.length') == 0 and 'Aceptados por Microsoft: 6' in pg.inner_text('#lista-lotes'), 'lote completo')
     # 3b) reenviar a un donante con correo corregido
     correos.clear()
     pg.fill('#buscar-reenvio', '7777777')
     pg.wait_for_selector('.btn-reenviar')
     pg.fill('.correo-reenvio', 'nuevo7@ficticio.pe'); pg.click('.btn-reenviar')
-    pg.wait_for_function("!M.enviando && document.querySelector('#resultados-reenvio').innerText.includes('Reenviado')", timeout=30000)
+    pg.wait_for_function("!M.enviando && document.querySelector('#resultados-reenvio').innerText.includes('Aceptado por Microsoft')", timeout=30000)
     check(len(correos) == 1 and correos[0]['para'] == 'nuevo7@ficticio.pe', 'reenvío a un donante con correo corregido')
     check(re.fullmatch(r'Tu certificado de donación \d{4} \| DNI \d+ \| Gracias por ser parte de Crea\+', correos[0]['asunto']) and correos[0]['adjunto'].endswith('.pdf') and correos[0]['bytes'] > 100000, 'reenvío: asunto nuevo y PDF adjunto')
     check([f[8] for f in filas if f[2]].count('REENVIADO') == 1 and pg.evaluate(f'pendientesDe({LOTE}).pend.length') == 0, 'reenvío anotado en el registro; nada queda pendiente')
@@ -539,7 +539,7 @@ with sync_playwright() as p:
     pg.evaluate('leerLotes().then(pintarLotes)'); pg.wait_for_selector('.regularizar-lote')
     antes = len(correos)
     pg.click('.regularizar-lote'); pg.wait_for_function("!document.querySelector('.regularizar-lote')", timeout=30000)
-    check(any(f[2] == num33 and f[8] == 'ENVIADO' and 'Regularizado' in f[10] for f in filas) and len(correos) == antes, 'regularizar registro: se anota ENVIADO sin enviar ningún correo')
+    check(any(f[2] == num33 and f[8] == 'ACEPTADO_MS' and 'Regularizado' in f[10] for f in filas) and len(correos) == antes, 'regularizar registro: se anota ACEPTADO_MS sin enviar ningún correo')
     # Persistencia: nueva sesión (otra computadora)
     pg.reload(); pg.wait_for_selector('#btn-salir'); pg.wait_for_function("!M.leyendo && M.leido", timeout=90000)
     check(pg.evaluate("(S.donantes.find(d => d.doc === '12345678') || {}).nombre") == 'Zoila Ficticia Uno' and pg.evaluate("S.donantes.find(d => d.doc === '12345678').celular") == '999000111', 'nueva sesión: las correcciones se recuperan solas desde SharePoint')

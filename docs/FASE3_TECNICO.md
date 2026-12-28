@@ -48,10 +48,12 @@ Las ediciones hechas en la tabla de «Emitir certificados» también se guardan,
 7. **Numeración simultánea.** Antes de crear un lote oficial se reserva el número inicial en `04_LOTES/_reservas`. Si
    otra persona ya lo reservó, no se crea nada. Una reserva de más de 2 horas sin lote se considera abandonada. Esto
    protege entre usuarios de la app; la coordinación con Contabilidad sigue dependiendo de la decisión D1.
+   Desde el 28/12/2026 la reserva protege todo el rango y el número se valida contra todas las fuentes y todos los
+   ejercicios (ver `docs/INCIDENTE_2026-12-28_NUMERACION.md`).
 8. **Envío aceptado con el registro caído.** Si Microsoft aceptó el correo y el registro falla, se reintenta 3 veces.
    Si sigue fallando, se crea una confirmación en la carpeta del lote. Ese certificado ya no se reenvía solo, y el botón
-   «Regularizar registro» lo anota como ENVIADO sin enviar nada. «Enviado» sigue significando aceptado por Microsoft,
-   no entregado.
+   «Regularizar registro» lo anota como ACEPTADO_MS sin enviar nada. Estados: ACEPTADO_MS (aceptado por Microsoft),
+   ENVIADO verificado (copia en Elementos enviados) y ENTREGA_CONFIRMADA (acuse de entrega).
 9. **Tipo de certificado.** Es *Parcial* si se emitió antes de que termine el ejercicio y *Anual* si se emitió con el
    ejercicio cerrado.
 
