@@ -270,6 +270,7 @@ with sync_playwright() as p:
     check(filas == reg_antes, 'registro de envíos: no se cambia nada al reemitir')
     check(any(k.startswith(f'{RAIZ}/03_CONTROL/incidentes/reemision_') for k in fs), 'equivalencias número anterior → nuevo guardadas en 03_CONTROL/incidentes')
     check(len(correos) == n_antes, 'la regularización no envía ningún correo')
+    pg.wait_for_function("document.querySelector('#lista-lotes').textContent.includes('Ya se volvieron a emitir')", timeout=30000)  # espera el repintado
     check(pg.locator('.reemitir-lote').count() == 0 and 'Ya se volvieron a emitir' in txt('#lista-lotes'), 'no se puede reemitir dos veces el mismo lote')
     check(pg.evaluate('ultimoUsado().siguiente') == 943, 'tras reemitir, el siguiente número es el 943')
 
