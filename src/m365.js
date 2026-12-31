@@ -154,6 +154,18 @@ async function subir(rel, bytes, sobrescribir = false) {
 const comoArchivo = (nombre, bytes) => ({ name: nombre, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });
 
 /* ------------------------------------------------------------ registro (Excel en 03_CONTROL) */
+/* Lee TODAS las filas de una tabla de Excel por partes. Graph no devuelve una tabla grande completa en una sola
+   respuesta (el 31/12/2026 el Registro, con 937 filas, llegó cortado y los envíos del último lote parecían pendientes).
+   Se avanza por la cantidad realmente recibida y se para solo con una página vacía, por si el servidor corta antes. */
+async function leerFilasTabla(base) {
+  const filas = [];
+  for (let salto = 0; ;) {
+    const v = (await graph('GET', `${base}/rows?$top=500&$skip=${salto}`)).value || [];
+    if (!v.length) break;
+    filas.push(...v); salto += v.length;
+  }
+  return filas;
+}
 async function abrirRegistro() {
   let item;
   try { item = await graph('GET', rutaDrive(RUTAS.registro)); }
@@ -163,7 +175,7 @@ async function abrirRegistro() {
     aviso('Se creó el archivo "Registro certificados 2026.xlsx" en 03_CONTROL.', 'ok');
   }
   const base = `${M.driveBase}/items/${item.id}/workbook/tables/Envios`;
-  const filas = (await graph('GET', `${base}/rows`)).value || [];
+  const filas = await leerFilasTabla(base);
   const porNumero = new Map();
   const todas = [];
   const pruebaLotes = new Set();
@@ -262,11 +274,7 @@ async function leerEmitidos() {
   try { item = await graph('GET', rutaDrive(RUTAS.emitidos)); } catch (e) { if (e.status === 404) { M.emitidosNums = new Set(); return; } throw e; }
   const base = `${M.driveBase}/items/${item.id}/workbook/tables/Emitidos`;
   const nums = new Set();
-  for (let salto = 0; ; salto += 500) {
-    const v = (await graph('GET', `${base}/rows?$top=500&$skip=${salto}`)).value || [];
-    for (const r of v) { const n = limpiar(r.values[0][1]); if (n) nums.add(n); }
-    if (v.length < 500) break;
-  }
+  for (const r of await leerFilasTabla(base)) { const n = limpiar(r.values[0][1]); if (n) nums.add(n); }
   M.emitidosNums = nums;
 }
 const sinAnotar = (l) => (!l.prueba && M.emitidosNums ? l.filas.filter((f) => !M.emitidosNums.has(f.numero_certificado)) : []);
