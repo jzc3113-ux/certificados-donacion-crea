@@ -93,7 +93,8 @@ def tabla(lista, req, u):
     j = None
     q = urllib.parse.parse_qs(u.query)
     if req.method == 'GET':
-        top = int(q.get('$top', ['99999'])[0]); salto = int(q.get('$skip', ['0'])[0])
+        # como Graph: una respuesta nunca trae más de 100 filas, aunque se pidan más (hay que paginar)
+        top = min(100, int(q.get('$top', ['99999'])[0])); salto = int(q.get('$skip', ['0'])[0])
         return 200, {'value': [{'index': i, 'values': [v]} for i, v in enumerate(lista)][salto:salto + top]}
     if req.method == 'POST':
         lista.extend(json.loads(req.post_data)['values']); return 201, {'index': len(lista) - 1}

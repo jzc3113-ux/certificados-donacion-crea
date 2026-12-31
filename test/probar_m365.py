@@ -177,7 +177,9 @@ def manejar(route):
         return j(500, {'error': {'code': 'ErrorX', 'message': 'registro no disponible (simulado)'}})
     if '/workbook/tables/Envios/rows' in ruta:
         if req.method == 'GET':
-            return j(200, {'value': [{'index': i, 'values': [v]} for i, v in enumerate(filas)]})
+            # como Graph: respeta $top/$skip y nunca devuelve más de 200 filas por respuesta
+            q = urllib.parse.parse_qs(u.query); top = min(200, int(q.get('$top', ['999'])[0])); salto = int(q.get('$skip', ['0'])[0])
+            return j(200, {'value': [{'index': i, 'values': [v]} for i, v in enumerate(filas)][salto:salto + top]})
         if req.method == 'POST':
             filas.append(json.loads(req.post_data)['values'][0])
             return j(201, {'index': len(filas) - 1})
