@@ -220,6 +220,15 @@ with sync_playwright() as p:
           f"Excel oficial reemplazado por una versión nueva: se encuentra en su carpeta y se lee ({pg.evaluate('S.oficial')})")
     pg.evaluate("M.cfg.excelOficialCarpeta = ''")
     oficial_ok[0] = True; leer()
+    # Documento con ceros adelante: Excel lo devuelve como número y el envío debe seguir reconociéndose
+    r = pg.evaluate('''() => {
+      const lote = { nombre: 'lote_X' }, f = { numero_certificado: '002-000021,1046', documento: '002270767', correo: 'a@b.pe' };
+      const ant = M.registro;
+      M.registro = { porClave: indexarRegistro([{ lote: 'lote_X', numero_certificado: '002-000021,1046', documento: 2270767, correo: 'a@b.pe', estado: 'ACEPTADO_MS' }]) };
+      const e = envioDe(lote, f).estado; M.registro = ant;
+      return [e, claveEnvio('L', 'N', 2270767) === claveEnvio('L', 'N', '002270767'), claveEnvio('L', 'N', '07900352') === claveEnvio('L', 'N', 7900352), claveEnvio('L', 'N', '46851055') !== claveEnvio('L', 'N', '46851056')];
+    }''')
+    check(r == ['aceptado', True, True, True], f'documento con ceros adelante (guardado como número en Excel): el envío se reconoce y no se repite ({r})')
     # Otro ejercicio (2024): la serie es única, el número sigue siendo el 941
     pg.evaluate("document.querySelector('#p-desde').value = '2024-01-01'; document.querySelector('#p-hasta').value = '2024-12-31'; consolidar(); actualizarPaso3()")
     check(pg.evaluate('ultimoUsado().siguiente') == 941 and pg.input_value('#p-numero') == '941', 'ejercicio 2024: la numeración no se reinicia por cambiar de ejercicio (sigue en 941)')
