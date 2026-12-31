@@ -137,6 +137,13 @@ def manejar(route):
         if any(k.startswith(p + '/') for k in fs):
             return j(200, {'id': 'F:' + p, 'name': p.split('/')[-1], 'folder': {}, 'webUrl': 'https://x/' + p})
         return j(200, {'id': 'I:' + p, 'name': p.split('/')[-1], 'lastModifiedDateTime': modif.get(p, ''), '@microsoft.graph.downloadUrl': 'https://fake.download/' + urllib.parse.quote(p)}) if p in fs else j(404, {'error': {'code': 'itemNotFound', 'message': 'no existe'}})
+    if ruta == '/v1.0/drives/OFI/items/CARP/children':
+        # carpeta del Excel oficial: una versión vieja, la nueva (más reciente) y otro archivo que no es el libro
+        return j(200, {'value': [
+            {'id': 'VIEJO', 'name': 'SIST. ADMINIS. - CERTIFICADOS DE DONACIÓN - V1.4.xlsm', 'file': {}, 'lastModifiedDateTime': '2026-11-01T00:00:00Z', '@microsoft.graph.downloadUrl': 'https://fake.download/NADA'},
+            {'id': 'XLSM2', 'name': 'SIST. ADMINIS. - CERTIFICADOS DE DONACIÓN - V1.5 -21.12.26.xlsm', 'file': {}, 'lastModifiedDateTime': '2026-12-21T00:00:00Z', 'parentReference': {'driveId': 'OFI'}, '@microsoft.graph.downloadUrl': 'https://fake.download/OFICIAL'},
+            {'id': 'OTRO', 'name': 'otra cosa.xlsx', 'file': {}, 'lastModifiedDateTime': '2026-12-30T00:00:00Z'},
+            {'id': 'DIR', 'name': '01.- CD - PERSONAS - SOLES', 'folder': {}}]})
     if ruta == '/v1.0/drives/OFI/items/XLSM':
         if not oficial_ok[0]:
             return j(404, {'error': {'code': 'itemNotFound', 'message': 'no existe'}})
@@ -206,6 +213,11 @@ with sync_playwright() as p:
     num('794')
     pg.evaluate("document.querySelector('#confirmo-num').checked = true; actualizarPaso3()")
     check(pg.is_disabled('#btn-generar-sp'), 'modo manual (sin Excel oficial): marcar «revisé el Excel» no habilita un número ya usado')
+    # El libro configurado ya no existe (se guardó una versión nueva con otro id): se usa el más reciente de su carpeta
+    pg.evaluate("M.cfg.excelOficialCarpeta = 'OFI|CARP'"); leer()
+    check(pg.evaluate('S.oficial.max') == 792 and 'error' not in pg.evaluate('S.oficial'),
+          f"Excel oficial reemplazado por una versión nueva: se encuentra en su carpeta y se lee ({pg.evaluate('S.oficial')})")
+    pg.evaluate("M.cfg.excelOficialCarpeta = ''")
     oficial_ok[0] = True; leer()
     # Otro ejercicio (2024): la serie es única, el número sigue siendo el 941
     pg.evaluate("document.querySelector('#p-desde').value = '2024-01-01'; document.querySelector('#p-hasta').value = '2024-12-31'; consolidar(); actualizarPaso3()")
