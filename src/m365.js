@@ -7,8 +7,10 @@ const CFG_DEFECTO = {
   host: 'creamas.sharepoint.com', sitio: '/sites/Recaudacion2026DataLake', biblioteca: 'inbox', carpeta: 'Certificados 2026',
   buzon: 'amigos@creamas.org', pausaMs: 2500,
   acuseEntrega: false, // pedir acuse de entrega (llega a la Bandeja de entrada del buzón) para confirmar la entrega
-  // Excel oficial (solo lectura): "driveId|itemId" del libro SIST. ADMINIS. - CERTIFICADOS DE DONACIÓN.
-  excelOficial: 'b!95ZcP-DRmE6LImxkSHfAqEMmwfFGlStMvT-SXYQZ4O1ZcVXILiuVSoMu-50MDoQ7|01GKN26PC5FOMKMI4USJAI7RTM4II7ENJY',
+  // Excel oficial (solo lectura): "driveId|itemId" del libro SIST. ADMINIS. - CERTIFICADOS DE DONACIÓN (V1.5, 21/12/2026).
+  excelOficial: 'b!95ZcP-DRmE6LImxkSHfAqEMmwfFGlStMvT-SXYQZ4O1ZcVXILiuVSoMu-50MDoQ7|01GKN26PCGFDUQBULB3ZC24NX4JXMWNJXO',
+  // Carpeta del libro: si el archivo se reemplaza por una versión nueva (otro id), se usa el SIST. ADMINIS. más reciente.
+  excelOficialCarpeta: 'b!95ZcP-DRmE6LImxkSHfAqEMmwfFGlStMvT-SXYQZ4O1ZcVXILiuVSoMu-50MDoQ7|01GKN26PFNILLHRUJDANAKTQDBHSTDZTCN',
 };
 const RUTAS = {
   reportes: '01_REPORTES', base: '02_BASE_DONANTES', control: '03_CONTROL', lotes: '04_LOTES', herramienta: '05_HERRAMIENTA',
@@ -21,8 +23,14 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 
 const M = { cfg: { ...CFG_DEFECTO }, token: null, yo: null, siteId: null, driveBase: null, lotes: [], registro: null, enviando: false };
 
+// Ids de versiones retiradas del Excel oficial: si quedaron guardados en el navegador, se ignoran.
+const EXCEL_OFICIAL_RETIRADOS = ['b!95ZcP-DRmE6LImxkSHfAqEMmwfFGlStMvT-SXYQZ4O1ZcVXILiuVSoMu-50MDoQ7|01GKN26PC5FOMKMI4USJAI7RTM4II7ENJY'];
 function cargarCfg() {
-  try { Object.assign(M.cfg, JSON.parse(localStorage.getItem('cd_m365') || '{}')); } catch (e) { /* sin almacenamiento */ }
+  try {
+    const g = JSON.parse(localStorage.getItem('cd_m365') || '{}');
+    if (EXCEL_OFICIAL_RETIRADOS.includes(g.excelOficial)) delete g.excelOficial;
+    Object.assign(M.cfg, g);
+  } catch (e) { /* sin almacenamiento */ }
   if (window.CD_CFG) for (const [k, v] of Object.entries(window.CD_CFG)) if (v && !M.cfg[k]) M.cfg[k] = v;
 }
 function guardarCfg() { try { localStorage.setItem('cd_m365', JSON.stringify(M.cfg)); } catch (e) { /* nada */ } }
@@ -182,13 +190,29 @@ async function actualizarFila(index, valores) {
 }
 
 /* ------------------------------------------------------------ Excel oficial (solo lectura) */
+/* Si el libro configurado ya no existe (se guardó una versión nueva), usa el «SIST. ADMINIS. … CERTIFICADOS DE DONACIÓN»
+   modificado más recientemente en su carpeta. Devuelve null si no hay acceso o no hay ninguno. */
+async function buscarExcelOficial() {
+  const [drive, carpeta] = (M.cfg.excelOficialCarpeta || '').split('|');
+  if (!drive || !carpeta) return null;
+  try {
+    const j = await graph('GET', `/drives/${drive}/items/${carpeta}/children?$top=999`);
+    const c = (j.value || []).filter((it) => it.file && /^SIST\.?\s*ADMINIS.*CERTIFICADOS DE DONACI/i.test(sinTildes(it.name).toUpperCase()) && /\.xls[mx]$/i.test(it.name))
+      .sort((a, b) => String(b.lastModifiedDateTime || '').localeCompare(String(a.lastModifiedDateTime || '')));
+    return c[0] || null;
+  } catch (e) { return null; }
+}
 async function leerExcelOficial() {
   const [drive, item] = (M.cfg.excelOficial || '').split('|');
   if (!drive || !item) return null;
   let meta;
   try { meta = await graph('GET', `/drives/${drive}/items/${item}`); }
-  catch (e) { throw new Error(e.status === 404 || e.status === 403 ? 'tu cuenta no tiene acceso al Excel oficial de certificados (pide que lo compartan contigo)' : e.message); }
-  const r = await fetch(meta['@microsoft.graph.downloadUrl'] || GRAPH + `/drives/${drive}/items/${item}/content`,
+  catch (e) {
+    if (e.status !== 404 && e.status !== 403) throw e;
+    meta = await buscarExcelOficial();
+    if (!meta) throw new Error('no se encontró el Excel oficial de certificados o tu cuenta no tiene acceso (pide que lo compartan contigo o que TI actualice la configuración)');
+  }
+  const r = await fetch(meta['@microsoft.graph.downloadUrl'] || GRAPH + `/drives/${meta.parentReference && meta.parentReference.driveId || drive}/items/${meta.id}/content`,
     meta['@microsoft.graph.downloadUrl'] ? {} : { headers: { Authorization: 'Bearer ' + await tokenVigente() } });
   if (!r.ok) throw new Error('no se pudo descargar el Excel oficial');
   const hojas = await leerXLSX(await r.arrayBuffer());
