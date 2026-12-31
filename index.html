@@ -2704,7 +2704,11 @@ function problemasRango(n, cantidad, opc = {}) {
 }
 
 /* ------------------------------------------------------------ identidad de un envío */
-const claveEnvio = (lote, numero, documento) => `${lote}|${limpiar(numero)}|${normDoc(documento)}`;
+/* El documento se compara SIN ceros a la izquierda: Excel guarda «002270767» del Registro como el número 2270767,
+   y con los ceros la clave no coincidía con la del manifiesto, el certificado parecía pendiente y se volvía a enviar
+   (31/12/2026: 6 certificados del lote 1046-1555 salieron dos veces). */
+const docClave = (d) => normDoc(d).replace(/^0+(?=\d)/, '');
+const claveEnvio = (lote, numero, documento) => `${lote}|${limpiar(numero)}|${docClave(documento)}`;
 const RANGO_ESTADO = { ENTREGA_CONFIRMADA: 7, ENVIADO_VERIFICADO: 6, ACEPTADO_MS: 5, ENVIADO: 5, REENVIADO: 5, ENVIANDO: 3, ERROR: 2, PRUEBA_ENVIADA: 1 };
 /* Las filas ENVIADO solo cuentan como verificadas si se anotaron con la evidencia de Elementos enviados. */
 const estadoEfectivo = (r) => (r.estado === 'ENVIADO' && /^Verificado en Elementos enviados/.test(r.detalle || '') ? 'ENVIADO_VERIFICADO' : r.estado);
